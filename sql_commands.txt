@@ -1,0 +1,53 @@
+
+-- !!! WARNING: THIS WILL DELETE ALL EXISTING LEADS DATA !!! --
+-- Run this script in the Supabase SQL Editor to reset your database schema.
+
+-- 1. Drop the existing table to clear everything
+DROP TABLE IF EXISTS leads;
+
+-- 2. Create the table with all required columns
+CREATE TABLE leads (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  created_at timestamptz DEFAULT now(),
+  
+  -- Multi-tenancy: Automatically assign to the logged-in user
+  user_id uuid DEFAULT auth.uid(),
+
+  -- Core Fields
+  name text,
+  status text DEFAULT 'New',
+  priority text DEFAULT 'Medium',
+  phone text,
+  email text,
+  source text,
+  location text,
+  rating integer DEFAULT 0,
+  value numeric DEFAULT 0,
+  last_contacted_at timestamptz,
+  
+  -- Extended Details
+  address text,
+  service text,
+  timeline text,
+  budget numeric,
+  
+  -- Pipeline Metrics
+  call_attempts integer DEFAULT 0,
+  quoted_value numeric,
+  job_value numeric,
+  
+  -- JSON Data fields (initialized as empty arrays)
+  activity_log jsonb DEFAULT '[]'::jsonb,
+  photos jsonb DEFAULT '[]'::jsonb,
+  notes_list jsonb DEFAULT '[]'::jsonb
+);
+
+-- 3. Enable Security (RLS)
+ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
+
+-- 4. Create Policy: Users can only CRUD (Create, Read, Update, Delete) their own leads
+CREATE POLICY "Users can manage their own leads"
+ON leads
+FOR ALL
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
