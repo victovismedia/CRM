@@ -1,5 +1,5 @@
 
-export type LeadStatus = 'New' | 'Connected' | 'Qualified' | 'Quoted';
+export type LeadStatus = 'New' | 'Connected' | 'Qualified' | 'Quoted' | 'Converted' | 'Lost' | 'Disqualified';
 export type Priority = 'High' | 'Medium' | 'Low';
 
 export interface Note {
@@ -53,6 +53,13 @@ export interface Lead {
   notesList?: Note[];
   photos?: Photo[];
   activityLog?: ActivityItem[];
+}
+
+export interface AppSettings {
+  id: string;
+  fb_page_access_token: string;
+  fb_pixel_id?: string;
+  updated_at?: string;
 }
 
 export interface StatCardProps {

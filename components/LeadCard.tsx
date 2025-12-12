@@ -1,6 +1,7 @@
+
 import React from 'react';
 import { Lead } from '../types';
-import { MoreVertical, Phone, Mail, MapPin, DollarSign } from 'lucide-react';
+import { MoreVertical, Phone, Mail, MapPin, DollarSign, Facebook } from 'lucide-react';
 
 interface LeadCardProps {
   lead: Lead;
@@ -14,6 +15,9 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
       case 'Connected': return 'bg-brand-yellow text-white';
       case 'Qualified': return 'bg-brand-purple text-white';
       case 'Quoted': return 'bg-brand-cyan text-white';
+      case 'Converted': return 'bg-brand-green text-white';
+      case 'Lost': return 'bg-brand-slate text-white';
+      case 'Disqualified': return 'bg-brand-red text-white';
       default: return 'bg-gray-500 text-white';
     }
   };
@@ -61,12 +65,12 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
 
         <div className="flex items-center gap-2 mt-2">
           <Phone size={14} className="text-gray-400" />
-          <span className="text-gray-700">{lead.phone}</span>
+          <span className="text-gray-700">{lead.phone || <span className="italic text-gray-400">No phone</span>}</span>
         </div>
         
         <div className="flex items-center gap-2">
           <Mail size={14} className="text-gray-400" />
-          <span className="truncate max-w-[180px]" title={lead.email}>{lead.email}</span>
+          <span className="truncate max-w-[180px]" title={lead.email}>{lead.email || <span className="italic text-gray-400">No email</span>}</span>
         </div>
 
         {lead.location && (
@@ -93,8 +97,15 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
         </div>
         
         <div className="flex flex-col items-end">
-             <span className="text-xs text-gray-500 mb-0.5">{lead.source}</span>
-             <div className="flex gap-0.5">
+             {lead.source === 'Facebook Lead Ads' ? (
+                <div className="flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
+                    <Facebook size={10} className="fill-current" /> Facebook
+                </div>
+             ) : (
+                <span className="text-xs text-gray-500 mb-0.5">{lead.source}</span>
+             )}
+             
+             <div className="flex gap-0.5 mt-1">
                 {[1, 2, 3, 4, 5].map((star) => (
                     <div 
                     key={star} 

@@ -69,6 +69,19 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
       return updatedLog;
   };
 
+  const getStatusColor = (status: string) => {
+    switch(status) {
+      case 'New': return 'bg-brand-blue text-white';
+      case 'Connected': return 'bg-brand-yellow text-white';
+      case 'Qualified': return 'bg-brand-purple text-white';
+      case 'Quoted': return 'bg-brand-cyan text-white';
+      case 'Converted': return 'bg-brand-green text-white';
+      case 'Lost': return 'bg-brand-slate text-white';
+      case 'Disqualified': return 'bg-brand-red text-white';
+      default: return 'bg-gray-500 text-white';
+    }
+  };
+
   // --- Update Wrapper ---
   const updateLocalAndParent = (updatedLead: Lead) => {
       setLocalLead(updatedLead);
@@ -293,7 +306,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                <Edit2 size={16} className="text-gray-400 cursor-pointer hover:text-gray-600" />
              </div>
              <div className="flex gap-2 mt-1">
-                <span className="bg-brand-blue text-white px-3 py-0.5 rounded-full text-xs font-medium">{localLead.status}</span>
+                <span className={`px-3 py-0.5 rounded-full text-xs font-medium ${getStatusColor(localLead.status)}`}>{localLead.status}</span>
                 <span className="bg-brand-blue/10 text-brand-blue px-3 py-0.5 rounded-full text-xs font-medium">{localLead.priority}</span>
              </div>
           </div>

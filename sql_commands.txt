@@ -1,19 +1,13 @@
 
--- !!! WARNING: THIS WILL DELETE ALL EXISTING LEADS DATA !!! --
--- Run this script in the Supabase SQL Editor to reset your database schema.
+-- Safe Migration Script (Updated)
+-- Run this in the Supabase SQL Editor to update your database.
+-- This script handles existing tables and policies to prevent errors.
 
--- 1. Drop the existing table to clear everything
-DROP TABLE IF EXISTS leads;
-
--- 2. Create the table with all required columns
-CREATE TABLE leads (
+-- 1. Create the leads table if it doesn't exist
+CREATE TABLE IF NOT EXISTS leads (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   created_at timestamptz DEFAULT now(),
-  
-  -- Multi-tenancy: Automatically assign to the logged-in user
   user_id uuid DEFAULT auth.uid(),
-
-  -- Core Fields
   name text,
   status text DEFAULT 'New',
   priority text DEFAULT 'Medium',
@@ -24,30 +18,68 @@ CREATE TABLE leads (
   rating integer DEFAULT 0,
   value numeric DEFAULT 0,
   last_contacted_at timestamptz,
-  
-  -- Extended Details
   address text,
   service text,
   timeline text,
   budget numeric,
-  
-  -- Pipeline Metrics
   call_attempts integer DEFAULT 0,
   quoted_value numeric,
   job_value numeric,
-  
-  -- JSON Data fields (initialized as empty arrays)
   activity_log jsonb DEFAULT '[]'::jsonb,
   photos jsonb DEFAULT '[]'::jsonb,
   notes_list jsonb DEFAULT '[]'::jsonb
 );
 
--- 3. Enable Security (RLS)
+-- 2. Update the 'status' constraint
+ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_status_check;
+ALTER TABLE leads ADD CONSTRAINT leads_status_check 
+  CHECK (status IN ('New', 'Connected', 'Qualified', 'Quoted', 'Converted', 'Lost', 'Disqualified'));
+
+-- 3. Enable Security
 ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
 
--- 4. Create Policy: Users can only CRUD (Create, Read, Update, Delete) their own leads
+-- 4. Create Policy for Leads (Drop first to avoid conflicts)
+DROP POLICY IF EXISTS "Users can manage their own leads" ON leads;
+
 CREATE POLICY "Users can manage their own leads"
 ON leads
 FOR ALL
 USING (auth.uid() = user_id)
 WITH CHECK (auth.uid() = user_id);
+
+-- 5. CREATE SETTINGS TABLE (This stores your FB Token)
+CREATE TABLE IF NOT EXISTS app_settings (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  created_at timestamptz DEFAULT now(),
+  fb_page_access_token text,
+  fb_pixel_id text,
+  updated_at timestamptz DEFAULT now()
+);
+
+-- 6. Insert default settings row if empty (We only need one row for global config)
+INSERT INTO app_settings (fb_page_access_token)
+SELECT ''
+WHERE NOT EXISTS (SELECT 1 FROM app_settings);
+
+-- 7. Allow authenticated users (You) to read/update settings
+ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+
+-- Policy: Allow Dashboard users to READ settings (Drop first to avoid conflicts)
+DROP POLICY IF EXISTS "Enable read access for authenticated users" ON "app_settings";
+
+CREATE POLICY "Enable read access for authenticated users" ON "app_settings"
+AS PERMISSIVE FOR SELECT
+TO authenticated
+USING (true);
+
+-- Policy: Allow Dashboard users to UPDATE settings (Drop first to avoid conflicts)
+DROP POLICY IF EXISTS "Enable update access for authenticated users" ON "app_settings";
+
+CREATE POLICY "Enable update access for authenticated users" ON "app_settings"
+AS PERMISSIVE FOR UPDATE
+TO authenticated
+USING (true);
+
+-- 8. Explicitly Grant Permission to Service Role (The Webhook)
+-- This ensures your backend code can always read this table.
+GRANT ALL ON TABLE app_settings TO service_role;

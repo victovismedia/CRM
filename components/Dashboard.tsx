@@ -15,7 +15,8 @@ import {
   LayoutGrid as SimpleIcon,
   Phone,
   Mail,
-  Calendar
+  Calendar,
+  Settings as SettingsIcon
 } from 'lucide-react';
 import { Lead, LeadStatus } from '../types';
 import { LeadCard } from './LeadCard';
@@ -23,6 +24,7 @@ import { LeadDetail } from './LeadDetail';
 import { StatsCard } from './StatsCard';
 import { AddLeadModal } from './AddLeadModal';
 import { Profile } from './Profile';
+import { Settings } from './Settings';
 import { supabase } from '../services/supabaseClient';
 import { timeAgo, formatAge } from '../utils';
 
@@ -119,7 +121,7 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
-  const [view, setView] = useState<'dashboard' | 'profile' | 'detail'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'profile' | 'detail' | 'settings'>('dashboard');
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   
@@ -188,8 +190,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
 
       if (error) {
         // 2. Fallback check: If column "user_id" missing. 
-        // Postgres Code 42703 = undefined_column
-        // PostgREST Code PGRST204 = column not found
         if (error.code === '42703' || error.code === 'PGRST204' || (error.message && error.message.includes('column'))) {
              console.warn("Multi-tenancy column 'user_id' missing (Error 42703). Falling back to legacy fetch. Please run SQL migration.");
              
@@ -229,7 +229,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      'New': 0, 'Connected': 0, 'Qualified': 0, 'Quoted': 0
+      'New': 0, 
+      'Connected': 0, 
+      'Qualified': 0, 
+      'Quoted': 0,
+      'Converted': 0,
+      'Lost': 0,
+      'Disqualified': 0
     };
     leads.forEach(lead => {
       if (counts[lead.status] !== undefined) {
@@ -290,7 +296,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   
   const totalRevenue = useMemo(() => 
     leads
-      .filter(l => l.status === 'Quoted' || l.status === 'Qualified')
+      .filter(l => l.status === 'Quoted' || l.status === 'Qualified' || l.status === 'Converted')
       .reduce((acc, lead) => acc + (lead.value || 0), 0)
   , [leads]);
 
@@ -300,6 +306,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     { status: 'Connected', color: 'bg-brand-yellow', count: filteredLeads.filter(l => l.status === 'Connected').length },
     { status: 'Qualified', color: 'bg-brand-purple', count: filteredLeads.filter(l => l.status === 'Qualified').length },
     { status: 'Quoted', color: 'bg-brand-cyan', count: filteredLeads.filter(l => l.status === 'Quoted').length },
+    { status: 'Converted', color: 'bg-brand-green', count: filteredLeads.filter(l => l.status === 'Converted').length },
+    { status: 'Lost', color: 'bg-brand-slate', count: filteredLeads.filter(l => l.status === 'Lost').length },
+    { status: 'Disqualified', color: 'bg-brand-red', count: filteredLeads.filter(l => l.status === 'Disqualified').length },
   ];
 
   const handleAddLead = async (newLeadData: any) => {
@@ -438,6 +447,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       case 'Connected': return 'bg-brand-yellow text-white';
       case 'Qualified': return 'bg-brand-purple text-white';
       case 'Quoted': return 'bg-brand-cyan text-white';
+      case 'Converted': return 'bg-brand-green text-white';
+      case 'Lost': return 'bg-brand-slate text-white';
+      case 'Disqualified': return 'bg-brand-red text-white';
       default: return 'bg-gray-500 text-white';
     }
   };
@@ -498,6 +510,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                     { label: 'Connected', value: 'Connected', count: statusCounts['Connected'] },
                     { label: 'Qualified', value: 'Qualified', count: statusCounts['Qualified'] },
                     { label: 'Quoted', value: 'Quoted', count: statusCounts['Quoted'] },
+                    { label: 'Converted', value: 'Converted', count: statusCounts['Converted'] },
+                    { label: 'Lost', value: 'Lost', count: statusCounts['Lost'] },
+                    { label: 'Disqualified', value: 'Disqualified', count: statusCounts['Disqualified'] },
                   ]}
                />
 
@@ -682,7 +697,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
                    lead.status === 'New' ? 'bg-brand-blue' :
                    lead.status === 'Connected' ? 'bg-brand-yellow' :
-                   lead.status === 'Qualified' ? 'bg-brand-purple' : 'bg-brand-cyan'
+                   lead.status === 'Qualified' ? 'bg-brand-purple' : 
+                   lead.status === 'Quoted' ? 'bg-brand-cyan' :
+                   lead.status === 'Converted' ? 'bg-brand-green' :
+                   lead.status === 'Lost' ? 'bg-brand-slate' : 'bg-brand-red'
                  }`} />
               </div>
               
@@ -725,6 +743,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         </div>
         
         <div className="flex items-center gap-4">
+           <button 
+            onClick={() => setView('settings')}
+            className="p-2 text-gray-600 hover:bg-beige-300 rounded-full transition-colors"
+            title="Settings"
+          >
+            <SettingsIcon size={20} />
+          </button>
           <button 
             onClick={() => setView('profile')}
             className="p-2 text-gray-600 hover:bg-beige-300 rounded-full transition-colors"
@@ -741,6 +766,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       {/* Main Content */}
       <main>
         {view === 'dashboard' && <DashboardContent />}
+        {view === 'settings' && (
+          <Settings 
+            onBack={() => setView('dashboard')}
+          />
+        )}
         {view === 'profile' && (
           <Profile 
             onBack={() => setView('dashboard')} 
