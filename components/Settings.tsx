@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Save, Facebook, Globe, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, Copy, Loader2, ChevronDown, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, Facebook, Globe, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, Copy, Loader2, ChevronDown, AlertTriangle, Key } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 
 // Add Facebook SDK types
@@ -15,9 +15,6 @@ interface SettingsProps {
   onBack: () => void;
 }
 
-// REPLACE THIS WITH YOUR FACEBOOK APP ID FROM developers.facebook.com
-const FB_APP_ID = '112233445566778'; 
-
 export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -26,6 +23,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
   const [settingsId, setSettingsId] = useState<string | null>(null);
   
   // Facebook Integration State
+  const [fbAppId, setFbAppId] = useState('');
   const [fbToken, setFbToken] = useState('');
   const [userPages, setUserPages] = useState<any[]>([]);
   const [sdkLoaded, setSdkLoaded] = useState(false);
@@ -44,7 +42,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
       setIsHttps(false);
     }
     fetchSettings();
-    initFacebookSDK();
+    // Note: We init SDK AFTER fetching settings so we have the App ID
   }, []);
 
   const fetchSettings = async () => {
@@ -62,6 +60,12 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
       if (data) {
         setSettingsId(data.id);
         setFbToken(data.fb_page_access_token || '');
+        setFbAppId(data.fb_app_id || '');
+        
+        // Initialize SDK if we have the ID
+        if (data.fb_app_id) {
+            initFacebookSDK(data.fb_app_id);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -70,15 +74,17 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
     }
   };
 
-  const initFacebookSDK = () => {
+  const initFacebookSDK = (appId: string) => {
     if (window.FB) {
         setSdkLoaded(true);
         return;
     }
 
+    if (!appId) return;
+
     window.fbAsyncInit = function() {
       window.FB.init({
-        appId      : FB_APP_ID,
+        appId      : appId,
         cookie     : true,
         xfbml      : true,
         version    : 'v19.0'
@@ -87,16 +93,16 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
     };
 
     // Load SDK asynchronously
-    (function(d, s, id){
-       var js, fjs = d.getElementsByTagName(s)[0];
-       if (d.getElementById(id)) {return;}
-       js = d.createElement(s) as HTMLScriptElement; js.id = id;
-       js.src = "https://connect.facebook.net/en_US/sdk.js";
-       js.onerror = () => {
-          setMessage({ type: 'error', text: 'Failed to load Facebook SDK. Please check your ad blocker.' });
-       };
-       fjs.parentNode?.insertBefore(js, fjs);
-     }(document, 'script', 'facebook-jssdk'));
+    const id = 'facebook-jssdk';
+    if (document.getElementById(id)) return;
+    
+    const js = document.createElement('script') as HTMLScriptElement; 
+    js.id = id;
+    js.src = "https://connect.facebook.net/en_US/sdk.js";
+    js.onerror = () => {
+        setMessage({ type: 'error', text: 'Failed to load Facebook SDK. Please check your ad blocker.' });
+    };
+    document.body.appendChild(js);
   };
 
   const handleFacebookConnect = () => {
@@ -105,31 +111,32 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
       return;
     }
 
-    if (FB_APP_ID === '112233445566778') {
-      setMessage({ type: 'error', text: 'Invalid App ID. Please open code and replace FB_APP_ID with your real Facebook App ID.' });
+    if (!fbAppId) {
+      setMessage({ type: 'error', text: 'Missing App ID. Please enter your Facebook App ID above and click Save.' });
       return;
     }
 
     if (!window.FB) {
-      setMessage({ type: 'error', text: 'Facebook SDK not loaded. Try refreshing the page.' });
+      // Try initializing again just in case
+      initFacebookSDK(fbAppId);
+      setTimeout(() => {
+          if (!window.FB) setMessage({ type: 'error', text: 'Facebook SDK not loaded. Try refreshing the page.' });
+          else handleFacebookConnect();
+      }, 1000);
       return;
     }
 
     window.FB.login((response: any) => {
       if (response.authResponse) {
-        console.log('Welcome!  Fetching your information.... ');
+        console.log('Welcome! Fetching your information.... ');
         fetchUserPages(response.authResponse.accessToken);
       } else {
         console.log('User cancelled login or did not fully authorize.');
-        if (response.status === 'unknown') {
-           setMessage({ type: 'error', text: 'Login failed. Ensure you are allowing popups and using HTTPS.' });
-        }
       }
     }, { scope: 'pages_show_list,pages_read_engagement,leads_retrieval' });
   };
 
   const fetchUserPages = (userAccessToken: string) => {
-      // Use Graph API to get accounts (pages)
       window.FB.api('/me/accounts', (response: any) => {
           if (response && !response.error) {
               setUserPages(response.data);
@@ -145,9 +152,9 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
   };
 
   const selectPage = (page: any) => {
-      setFbToken(page.access_token); // This is the Page Access Token
+      setFbToken(page.access_token);
       setMessage({ type: 'success', text: `Selected page: ${page.name}. Click Save to confirm.`});
-      setUserPages([]); // Clear selection list
+      setUserPages([]);
   };
 
   const handleSave = async () => {
@@ -157,6 +164,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
     try {
       const payload = {
         fb_page_access_token: fbToken,
+        fb_app_id: fbAppId,
         updated_at: new Date().toISOString()
       };
 
@@ -178,6 +186,12 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
       if (error) throw error;
 
       setMessage({ type: 'success', text: 'Settings saved successfully' });
+      
+      // Init SDK if newly added
+      if (fbAppId && !window.FB) {
+          initFacebookSDK(fbAppId);
+      }
+      
       fetchSettings();
     } catch (err: any) {
       setMessage({ type: 'error', text: 'Failed to save settings: ' + err.message });
@@ -243,33 +257,52 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
                <div>
                   <strong>HTTPS Required:</strong> Facebook Login works ONLY on secure connections.
                   <ul className="list-disc pl-4 mt-1 space-y-1 text-xs">
-                     <li><strong>Localhost:</strong> Ensure your terminal shows `https://localhost...`. You may need to run `npm install` to install the SSL plugin.</li>
+                     <li><strong>Localhost:</strong> Ensure your terminal shows `https://localhost...`. (Run `npm install` then restart `npm run dev`)</li>
                      <li><strong>Live:</strong> Ensure you are accessing your site via `https://`.</li>
                   </ul>
                </div>
             </div>
           )}
+
+          {/* App ID Input */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+               Facebook App ID
+            </label>
+            <div className="relative max-w-md">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <Key size={16} className="text-gray-400" />
+                </div>
+                <input
+                    type="text"
+                    value={fbAppId}
+                    onChange={(e) => setFbAppId(e.target.value)}
+                    placeholder="e.g. 1122334455..."
+                    className="w-full pl-10 pr-4 py-2 bg-white border border-beige-400 rounded-lg text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 transition-all text-sm"
+                />
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+                Found in <a href="https://developers.facebook.com/apps" target="_blank" className="underline text-blue-600">Facebook Developers</a> &gt; Your App &gt; Settings &gt; Basic.
+            </p>
+          </div>
+          
+          <hr className="border-beige-200" />
           
           {/* Section: Easy Connect */}
           <div className="bg-blue-50 border border-blue-100 rounded-xl p-6">
               <h3 className="text-blue-900 font-semibold mb-2">One-Click Connection</h3>
               <p className="text-blue-700 text-sm mb-4">
-                  Click the button below to log in with Facebook and select the Page you want to sync leads from.
+                  After saving your App ID above, click here to select your Page.
               </p>
               
-              {!sdkLoaded ? (
-                  <div className="flex items-center gap-2 text-sm text-gray-500">
-                      <Loader2 className="animate-spin" size={16} /> Loading Facebook SDK...
-                  </div>
-              ) : (
-                  <button 
-                    onClick={handleFacebookConnect}
-                    className={`bg-[#1877F2] hover:bg-[#166fe5] text-white px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm flex items-center gap-2 ${!isHttps ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  >
-                     <Facebook size={18} fill="currentColor" />
-                     {isHttps ? 'Connect Facebook Page' : 'HTTPS Required to Connect'}
-                  </button>
-              )}
+              <button 
+                onClick={handleFacebookConnect}
+                disabled={!fbAppId}
+                className={`bg-[#1877F2] hover:bg-[#166fe5] text-white px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm flex items-center gap-2 ${(!isHttps || !fbAppId) ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                 <Facebook size={18} fill="currentColor" />
+                 Connect Facebook Page
+              </button>
 
               {/* Page Selection List */}
               {userPages.length > 0 && (
@@ -375,15 +408,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack }) => {
                   </div>
                </div>
             </div>
-            <div className="mt-4 bg-orange-50 border border-orange-100 rounded-lg p-4">
-               <h4 className="text-sm font-bold text-orange-800 mb-1">Important Step</h4>
-               <p className="text-xs text-orange-700">
-                   After connecting your page, you must go to the <strong>Facebook Developers Portal &gt; Webhooks</strong> and subscribe to the <code>leadgen</code> event for your Page. 
-                   Or, easier: Use <strong>Zapier</strong> to send "New Facebook Lead" data to the Callback URL above.
-               </p>
-            </div>
           </div>
-
         </div>
       </div>
     </div>

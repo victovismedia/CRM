@@ -53,8 +53,17 @@ CREATE TABLE IF NOT EXISTS app_settings (
   created_at timestamptz DEFAULT now(),
   fb_page_access_token text,
   fb_pixel_id text,
+  fb_app_id text,
   updated_at timestamptz DEFAULT now()
 );
+
+-- 5.5 Add fb_app_id column if it doesn't exist (For existing tables)
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'app_settings' AND column_name = 'fb_app_id') THEN
+        ALTER TABLE app_settings ADD COLUMN fb_app_id text;
+    END IF;
+END $$;
 
 -- 6. Insert default settings row if empty (We only need one row for global config)
 INSERT INTO app_settings (fb_page_access_token)

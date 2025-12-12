@@ -59,6 +59,7 @@ export interface AppSettings {
   id: string;
   fb_page_access_token: string;
   fb_pixel_id?: string;
+  fb_app_id?: string;
   updated_at?: string;
 }
 
