@@ -1,9 +1,8 @@
 
--- Safe Migration Script (Updated)
--- Run this in the Supabase SQL Editor to update your database.
--- This script handles existing tables and policies to prevent errors.
+-- Safe Migration Script (Finalizing Project)
+-- Run this in the Supabase SQL Editor.
 
--- 1. Create the leads table if it doesn't exist
+-- 1. Create tables if they don't exist
 CREATE TABLE IF NOT EXISTS leads (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   created_at timestamptz DEFAULT now(),
@@ -27,27 +26,42 @@ CREATE TABLE IF NOT EXISTS leads (
   job_value numeric,
   activity_log jsonb DEFAULT '[]'::jsonb,
   photos jsonb DEFAULT '[]'::jsonb,
-  notes_list jsonb DEFAULT '[]'::jsonb
+  notes_list jsonb DEFAULT '[]'::jsonb,
+  -- Project Management Columns
+  materials jsonb DEFAULT '[]'::jsonb,
+  installation_date timestamptz,
+  installation_team text,
+  project_start timestamptz,
+  project_end timestamptz,
+  -- New Columns for Final Features
+  visit_date timestamptz,
+  documents jsonb DEFAULT '[]'::jsonb
 );
 
--- 2. Update the 'status' constraint
-ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_status_check;
-ALTER TABLE leads ADD CONSTRAINT leads_status_check 
-  CHECK (status IN ('New', 'Connected', 'Qualified', 'Quoted', 'Converted', 'Lost', 'Disqualified'));
+-- 2. Stock Items Table
+CREATE TABLE IF NOT EXISTS stock_items (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id uuid DEFAULT auth.uid(),
+  created_at timestamptz DEFAULT now(),
+  name text NOT NULL,
+  supplier text,
+  quantity numeric DEFAULT 0,
+  unit text DEFAULT 'pcs'
+);
 
--- 3. Enable Security
-ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
+-- 3. Invoices Table
+CREATE TABLE IF NOT EXISTS invoices (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id uuid DEFAULT auth.uid(),
+  created_at timestamptz DEFAULT now(),
+  invoice_number text,
+  client_name text,
+  amount numeric DEFAULT 0,
+  status text DEFAULT 'Pending', -- Pending, Paid, Overdue
+  due_date timestamptz
+);
 
--- 4. Create Policy for Leads (Drop first to avoid conflicts)
-DROP POLICY IF EXISTS "Users can manage their own leads" ON leads;
-
-CREATE POLICY "Users can manage their own leads"
-ON leads
-FOR ALL
-USING (auth.uid() = user_id)
-WITH CHECK (auth.uid() = user_id);
-
--- 5. CREATE SETTINGS TABLE (This stores your FB Token)
+-- 4. Settings Table Logic
 CREATE TABLE IF NOT EXISTS app_settings (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   created_at timestamptz DEFAULT now(),
@@ -57,38 +71,20 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at timestamptz DEFAULT now()
 );
 
--- 5.5 Add fb_app_id column if it doesn't exist (For existing tables)
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'app_settings' AND column_name = 'fb_app_id') THEN
-        ALTER TABLE app_settings ADD COLUMN fb_app_id text;
-    END IF;
-END $$;
+-- 5. Policies
+ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users can manage their own leads" ON leads;
+CREATE POLICY "Users can manage their own leads" ON leads FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
--- 6. Insert default settings row if empty (We only need one row for global config)
-INSERT INTO app_settings (fb_page_access_token)
-SELECT ''
-WHERE NOT EXISTS (SELECT 1 FROM app_settings);
+ALTER TABLE stock_items ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users can manage their own stock" ON stock_items;
+CREATE POLICY "Users can manage their own stock" ON stock_items FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
--- 7. Allow authenticated users (You) to read/update settings
+ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users can manage their own invoices" ON invoices;
+CREATE POLICY "Users can manage their own invoices" ON invoices FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
 ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
-
--- Policy: Allow Dashboard users to READ settings (Drop first to avoid conflicts)
 DROP POLICY IF EXISTS "Enable read access for authenticated users" ON "app_settings";
-
-CREATE POLICY "Enable read access for authenticated users" ON "app_settings"
-AS PERMISSIVE FOR SELECT
-TO authenticated
-USING (true);
-
--- Policy: Allow Dashboard users to UPDATE settings (Drop first to avoid conflicts)
-DROP POLICY IF EXISTS "Enable update access for authenticated users" ON "app_settings";
-
-CREATE POLICY "Enable update access for authenticated users" ON "app_settings"
-AS PERMISSIVE FOR UPDATE
-TO authenticated
-USING (true);
-
--- 8. Explicitly Grant Permission to Service Role (The Webhook)
--- This ensures your backend code can always read this table.
+CREATE POLICY "Enable read access for authenticated users" ON "app_settings" AS PERMISSIVE FOR SELECT TO authenticated USING (true);
 GRANT ALL ON TABLE app_settings TO service_role;

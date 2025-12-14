@@ -1,5 +1,8 @@
 
-export type LeadStatus = 'New' | 'Connected' | 'Qualified' | 'Quoted' | 'Converted' | 'Lost' | 'Disqualified';
+export type LeadStatus = 
+  | 'New' | 'Connected' | 'Qualified' | 'Quoted' | 'Converted' | 'Lost' | 'Disqualified' // Old
+  | 'S0-New' | 'S1-Procurement' | 'S2-Production' | 'S3-Installation' | 'S4-Closed'; // New Project Flow
+
 export type Priority = 'High' | 'Medium' | 'Low';
 
 export interface Note {
@@ -12,9 +15,46 @@ export interface Note {
 export interface Photo {
   id: string;
   name: string;
-  url: string; // Base64 or URL
+  url: string; 
   date: string;
   type: string;
+}
+
+export interface DocumentItem {
+  id: string;
+  name: string;
+  type: 'PDF' | 'Image' | 'Contract' | 'Plan' | 'Other';
+  date: string;
+  size?: string;
+}
+
+export interface Material {
+  id: string;
+  name: string;
+  supplier: string;
+  status: 'Pending' | 'Ordered' | 'Received';
+  cost: number;
+  dateOrdered?: string;
+}
+
+export interface StockItem {
+  id: string;
+  name: string;
+  supplier: string;
+  quantity: number;
+  unit: string;
+  user_id?: string;
+}
+
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  client_name: string;
+  amount: number;
+  status: 'Pending' | 'Paid' | 'Overdue';
+  due_date: string;
+  created_at?: string;
+  user_id?: string;
 }
 
 export interface ActivityItem {
@@ -27,19 +67,19 @@ export interface ActivityItem {
 
 export interface Lead {
   id: string;
-  user_id?: string; // For multi-tenancy
+  user_id?: string;
   name: string;
   status: LeadStatus;
   priority: Priority;
-  lastContacted: string; // Describe time e.g., "19 hours ago"
-  age: string; // e.g., "2 days old"
-  createdAt: string; // Raw timestamp for sorting
+  lastContacted: string;
+  age: string;
+  createdAt: string;
   phone: string;
   email: string;
   source: string;
-  location?: string; // City
-  rating: number; // 0-5
-  value?: number; // Potential value for stats
+  location?: string;
+  rating: number;
+  value?: number;
   notes?: string;
   
   // Extended Details
@@ -47,11 +87,21 @@ export interface Lead {
   service?: string;
   timeline?: string;
   budget?: number;
-  callAttempts?: number; // 0-5
+  callAttempts?: number;
   quotedValue?: number;
   jobValue?: number;
+  
+  // Project Management Specifics
+  materials?: Material[];
+  installationDate?: string;
+  installationTeam?: string;
+  visitDate?: string; // New
+  projectStart?: string;
+  projectEnd?: string;
+  
   notesList?: Note[];
   photos?: Photo[];
+  documents?: DocumentItem[]; // New
   activityLog?: ActivityItem[];
 }
 
@@ -67,7 +117,7 @@ export interface StatCardProps {
   title: string;
   value: string;
   subtitle: string;
-  type: 'opportunity' | 'revenue';
+  type: 'opportunity' | 'revenue' | 'production' | 'installation';
 }
 
 export interface ColumnProps {

@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { Lead } from '../types';
-import { MoreVertical, Phone, Mail, MapPin, DollarSign, Facebook } from 'lucide-react';
+import { MoreVertical, Phone, Mail, MapPin, DollarSign, Facebook, Clock, Calendar } from 'lucide-react';
 
 interface LeadCardProps {
   lead: Lead;
@@ -11,6 +11,7 @@ interface LeadCardProps {
 export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
   const getStatusColor = (status: string) => {
     switch(status) {
+      // Old Statuses
       case 'New': return 'bg-brand-blue text-white';
       case 'Connected': return 'bg-brand-yellow text-white';
       case 'Qualified': return 'bg-brand-purple text-white';
@@ -18,6 +19,14 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
       case 'Converted': return 'bg-brand-green text-white';
       case 'Lost': return 'bg-brand-slate text-white';
       case 'Disqualified': return 'bg-brand-red text-white';
+      
+      // New Project Stages
+      case 'S0-New': return 'bg-gray-500 text-white';
+      case 'S1-Procurement': return 'bg-yellow-600 text-white';
+      case 'S2-Production': return 'bg-blue-600 text-white';
+      case 'S3-Installation': return 'bg-purple-600 text-white';
+      case 'S4-Closed': return 'bg-green-600 text-white';
+      
       default: return 'bg-gray-500 text-white';
     }
   };
@@ -25,8 +34,8 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
   const getPriorityColor = (priority: string) => {
     switch(priority) {
       case 'High': return 'bg-red-600 text-white';
-      case 'Medium': return 'bg-brand-blue text-white';
-      case 'Low': return 'bg-gray-500 text-white';
+      case 'Medium': return 'bg-blue-500 text-white';
+      case 'Low': return 'bg-gray-400 text-white';
       default: return 'bg-gray-400 text-white';
     }
   };
@@ -37,7 +46,7 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
       className="bg-[#fcfbf9] p-4 rounded-lg shadow-sm border border-beige-300 hover:shadow-md transition-all group relative cursor-pointer"
     >
       <div className="flex justify-between items-start mb-3">
-        <h3 className="font-semibold text-gray-800 text-lg group-hover:text-brand-orange transition-colors">{lead.name}</h3>
+        <h3 className="font-semibold text-gray-800 text-lg group-hover:text-brand-orange transition-colors truncate pr-2">{lead.name}</h3>
         <button className="text-gray-400 hover:text-gray-600">
           <MoreVertical size={18} />
         </button>
@@ -45,34 +54,29 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
 
       <div className="flex gap-2 mb-3">
         <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(lead.status)}`}>
-          {lead.status}
+          {lead.status.replace('S0-', '').replace('S1-', '').replace('S2-', '').replace('S3-', '').replace('S4-', '')}
         </span>
-        <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${getPriorityColor(lead.priority)}`}>
-          {lead.priority}
-        </span>
+        {lead.installationDate && (
+           <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700">
+             <Calendar size={10} /> {new Date(lead.installationDate).toLocaleDateString(undefined, {month:'numeric', day:'numeric'})}
+           </span>
+        )}
       </div>
 
       <div className="space-y-2 text-sm text-gray-600 mb-4">
         <div className="flex flex-wrap gap-2 mb-2">
             <div className="bg-beige-200/50 px-2 py-1 rounded inline-block text-xs text-gray-700 font-medium">
-            Contacted: {lead.lastContacted}
-            </div>
-            
-            <div className="bg-beige-200/50 px-2 py-1 rounded inline-block text-xs text-gray-700 font-medium">
-            {lead.age}
+             {lead.age}
             </div>
         </div>
 
-        <div className="flex items-center gap-2 mt-2">
-          <Phone size={14} className="text-gray-400" />
-          <span className="text-gray-700">{lead.phone || <span className="italic text-gray-400">No phone</span>}</span>
-        </div>
+        {lead.phone && (
+          <div className="flex items-center gap-2 mt-2">
+            <Phone size={14} className="text-gray-400" />
+            <span className="text-gray-700">{lead.phone}</span>
+          </div>
+        )}
         
-        <div className="flex items-center gap-2">
-          <Mail size={14} className="text-gray-400" />
-          <span className="truncate max-w-[180px]" title={lead.email}>{lead.email || <span className="italic text-gray-400">No email</span>}</span>
-        </div>
-
         {lead.location && (
           <div className="flex items-center gap-2">
             <MapPin size={14} className="text-gray-400" />
@@ -104,15 +108,6 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
              ) : (
                 <span className="text-xs text-gray-500 mb-0.5">{lead.source}</span>
              )}
-             
-             <div className="flex gap-0.5 mt-1">
-                {[1, 2, 3, 4, 5].map((star) => (
-                    <div 
-                    key={star} 
-                    className={`w-2 h-2 rounded-full ${star <= lead.rating ? 'bg-brand-yellow' : 'bg-gray-200'}`}
-                    />
-                ))}
-            </div>
         </div>
       </div>
     </div>

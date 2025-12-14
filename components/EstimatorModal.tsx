@@ -111,7 +111,7 @@ Details: ${formData.notes || 'None'}
                         name="projectType"
                         value={formData.projectType}
                         onChange={handleChange}
-                        className="w-full bg-[#e5dfd2]/30 border border-brand-orange/40 rounded-lg px-4 py-3 text-gray-800 appearance-none focus:outline-none focus:ring-2 focus:ring-brand-orange/20 cursor-pointer hover:bg-[#e5dfd2]/50 transition-colors"
+                        className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 appearance-none focus:outline-none focus:ring-2 focus:ring-brand-orange/20 cursor-pointer hover:bg-gray-50 transition-colors"
                     >
                         <option value="" disabled>Select project type</option>
                         {projectTypes.map(t => <option key={t} value={t}>{t}</option>)}
@@ -131,7 +131,7 @@ Details: ${formData.notes || 'None'}
                     value={formData.size}
                     onChange={handleChange}
                     placeholder="e.g., 500"
-                    className="w-full bg-[#f3f0e8] border border-beige-300 rounded-lg px-4 py-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
+                    className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
                 />
             </div>
 
@@ -143,7 +143,7 @@ Details: ${formData.notes || 'None'}
                         name="finishLevel"
                         value={formData.finishLevel}
                         onChange={handleChange}
-                        className="w-full bg-[#f3f0e8] border border-beige-300 rounded-lg px-4 py-3 text-gray-800 appearance-none focus:outline-none focus:ring-2 focus:ring-brand-orange/20 cursor-pointer"
+                        className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 appearance-none focus:outline-none focus:ring-2 focus:ring-brand-orange/20 cursor-pointer"
                     >
                         <option value="" disabled>Select finish level</option>
                         {finishLevels.map(l => <option key={l} value={l}>{l}</option>)}
@@ -163,7 +163,7 @@ Details: ${formData.notes || 'None'}
                     value={formData.location}
                     onChange={handleChange}
                     placeholder="e.g., Toronto, ON or Los Angeles, CA"
-                    className="w-full bg-[#f3f0e8] border border-beige-300 rounded-lg px-4 py-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
+                    className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
                 />
                 <p className="text-xs text-gray-500 mt-2">Helps determine currency (CAD by default, USD for U.S. locations)</p>
             </div>
@@ -177,7 +177,7 @@ Details: ${formData.notes || 'None'}
                     onChange={handleChange}
                     placeholder="Any specific requirements or details..."
                     rows={3}
-                    className="w-full bg-[#f3f0e8] border border-beige-300 rounded-lg px-4 py-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/20 resize-none"
+                    className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/20 resize-none"
                 />
             </div>
         </div>

@@ -250,7 +250,7 @@ export const Profile: React.FC<ProfileProps> = ({ onBack, leads, user, onUpdateL
                     className="w-full bg-white border border-brand-orange rounded-lg px-4 py-3 text-gray-800 focus:outline-none"
                   />
               ) : (
-                <div className="w-full bg-beige-300/50 rounded-lg px-4 py-3 text-gray-800">
+                <div className="w-full bg-white border border-gray-200 rounded-lg px-4 py-3 text-gray-800 shadow-sm">
                     {fullName}
                 </div>
               )}
@@ -258,7 +258,7 @@ export const Profile: React.FC<ProfileProps> = ({ onBack, leads, user, onUpdateL
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Email (Username)</label>
-              <div className="w-full bg-beige-300/50 rounded-lg px-4 py-3 text-gray-500 cursor-not-allowed">
+              <div className="w-full bg-white border border-gray-200 rounded-lg px-4 py-3 text-gray-500 cursor-not-allowed shadow-sm">
                 {user?.email}
               </div>
             </div>

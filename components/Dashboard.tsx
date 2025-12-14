@@ -1,799 +1,444 @@
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  Search, 
-  LogOut, 
-  Plus, 
-  Filter, 
-  LayoutGrid, 
-  User,
-  Loader2,
-  ChevronDown,
-  Check,
-  Table as TableIcon,
-  Columns as PipelineIcon,
-  LayoutGrid as SimpleIcon,
-  Phone,
-  Mail,
-  Calendar,
-  Settings as SettingsIcon
+  Search, LogOut, Plus, Filter, LayoutGrid, User, Loader2, ChevronDown, Check,
+  Table as TableIcon, Columns as PipelineIcon, LayoutGrid as SimpleIcon,
+  Phone, Mail, Calendar, Settings as SettingsIcon, Package, Home, FileText, ClipboardList, X,
+  Trash2, AlertCircle
 } from 'lucide-react';
-import { Lead, LeadStatus } from '../types';
+import { Lead, LeadStatus, StockItem, Invoice } from '../types';
 import { LeadCard } from './LeadCard';
 import { LeadDetail } from './LeadDetail';
 import { StatsCard } from './StatsCard';
 import { AddLeadModal } from './AddLeadModal';
 import { Profile } from './Profile';
 import { Settings } from './Settings';
+import { CalendarView } from './CalendarView'; 
 import { supabase } from '../services/supabaseClient';
 import { timeAgo, formatAge } from '../utils';
 
-// --- Custom Dropdown Component ---
-interface DropdownOption {
-  label: string;
-  value: string;
-  count?: number;
-  icon?: React.ReactNode;
-}
-
-interface FilterDropdownProps {
-  label: string;
-  value: string;
-  options: DropdownOption[];
-  onChange: (value: string) => void;
-  icon?: React.ReactNode;
-  fixedLabel?: string;
-}
-
-const FilterDropdown: React.FC<FilterDropdownProps> = ({ label, value, options, onChange, icon, fixedLabel }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Close when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const selectedOption = options.find(o => o.value === value);
-  
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <button 
-        onClick={() => setIsOpen(!isOpen)}
-        className={`
-          flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 border
-          ${isOpen || (value !== 'All' && !fixedLabel)
-            ? 'bg-[#dcd6ca] border-[#dcd6ca] text-gray-900 shadow-sm' 
-            : 'bg-[#eae6de] border-transparent text-gray-700 hover:bg-[#dcd6ca]'}
-        `}
-      >
-        {icon && <span className="text-gray-500">{icon}</span>}
-        <span>
-          {fixedLabel ? fixedLabel : (value === 'All' ? label : `${selectedOption?.label || label}`)}
-        </span>
-        <ChevronDown size={14} className={`text-gray-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {isOpen && (
-        <div className="absolute top-full left-0 mt-2 w-56 bg-[#fcfbf9] rounded-xl shadow-xl border border-[#efebe4] z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100 origin-top-left">
-          <div className="py-1">
-            {options.map((option) => (
-              <button
-                key={option.value}
-                onClick={() => {
-                  onChange(option.value);
-                  setIsOpen(false);
-                }}
-                className={`
-                  w-full text-left px-4 py-2.5 text-sm flex items-center justify-between group transition-colors
-                  ${value === option.value ? 'bg-brand-orange/10 text-brand-orange font-medium' : 'text-gray-700 hover:bg-[#efebe4]'}
-                `}
-              >
-                <div className="flex items-center gap-2.5">
-                  {option.icon && (
-                    <span className={`${value === option.value ? 'text-brand-orange' : 'text-gray-400 group-hover:text-gray-600'}`}>
-                      {option.icon}
-                    </span>
-                  )}
-                  <span>{option.label}</span>
-                </div>
-                {value === option.value && <Check size={14} className="text-brand-orange" />}
-                {option.count !== undefined && value !== option.value && (
-                  <span className="text-xs text-gray-400 group-hover:text-gray-500">{option.count}</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
+// --- Dashboard Component ---
 interface DashboardProps {
     onLogout: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
-  const [view, setView] = useState<'dashboard' | 'profile' | 'detail' | 'settings'>('dashboard');
+  const [currentView, setCurrentView] = useState<'home' | 'projects' | 'stock' | 'billing' | 'calendar' | 'profile' | 'settings'>('home');
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
-  const [currentUser, setCurrentUser] = useState<any>(null);
   
-  const [dashboardView, setDashboardView] = useState<'pipeline' | 'table' | 'simple'>('pipeline');
   const [leads, setLeads] = useState<Lead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [user, setUser] = useState<any>(null);
 
-  // Filter & Search States
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [priorityFilter, setPriorityFilter] = useState<string>('All');
-  const [sourceFilter, setSourceFilter] = useState<string>('All');
-  const [sortOrder, setSortOrder] = useState<string>('newest');
+  // --- Stock State ---
+  const [stockItems, setStockItems] = useState<StockItem[]>([]);
+  const [isStockModalOpen, setIsStockModalOpen] = useState(false);
+  const [newStockItem, setNewStockItem] = useState({ name: '', supplier: '', qty: '', unit: 'pcs' });
 
-  // Helper to map DB data to Frontend Lead type
-  const mapAndSetLeads = (data: any[]) => {
-    const mappedLeads: Lead[] = data.map((item: any) => ({
-      id: item.id,
-      user_id: item.user_id,
-      name: item.name,
-      status: item.status || 'New',
-      priority: item.priority || 'Medium',
-      lastContacted: timeAgo(item.last_contacted_at),
-      age: formatAge(item.created_at),
-      createdAt: item.created_at, // Store raw date for sorting
-      phone: item.phone || '',
-      email: item.email || '',
-      source: item.source || '',
-      location: item.location || '',
-      rating: item.rating || 0,
-      value: item.value || 0,
-      // Extended Details Mapping
-      address: item.address || '',
-      service: item.service || '',
-      timeline: item.timeline || '',
-      budget: item.budget || 0,
-      callAttempts: item.call_attempts || 0,
-      quotedValue: item.quoted_value || 0,
-      jobValue: item.job_value || 0,
-      notesList: item.notes_list || [],
-      photos: item.photos || [],
-      activityLog: item.activity_log || []
-    }));
-    setLeads(mappedLeads);
-  };
-
-  // Fetch Leads from Supabase
-  const fetchLeads = async () => {
-    setIsLoading(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      setCurrentUser(user);
-
-      if (!user) {
-         setIsLoading(false);
-         return;
-      }
-
-      // 1. Try fetching with user_id (Multi-tenancy)
-      const { data, error } = await supabase
-        .from('leads')
-        .select('*')
-        .eq('user_id', user.id) // Multi-tenancy: Only fetch leads for this user
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        // 2. Fallback check: If column "user_id" missing. 
-        if (error.code === '42703' || error.code === 'PGRST204' || (error.message && error.message.includes('column'))) {
-             console.warn("Multi-tenancy column 'user_id' missing (Error 42703). Falling back to legacy fetch. Please run SQL migration.");
-             
-             const { data: legacyData, error: legacyError } = await supabase
-                .from('leads')
-                .select('*')
-                .order('created_at', { ascending: false });
-             
-             if (legacyError) {
-                 console.error('Error fetching leads (legacy):', JSON.stringify(legacyError, null, 2));
-             } else if (legacyData) {
-                 mapAndSetLeads(legacyData);
-             }
-        } else {
-             // Real error
-             console.error('Error fetching leads (primary):', JSON.stringify(error, null, 2));
-        }
-      } else if (data) {
-        mapAndSetLeads(data);
-      }
-    } catch (err) {
-      console.error('Unexpected error:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // --- Billing State ---
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [newInvoice, setNewInvoice] = useState({ client_name: '', amount: '', status: 'Pending', due_date: '', invoice_number: '' });
 
   useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setUser(data.user));
     fetchLeads();
+    fetchStock();
+    fetchInvoices();
   }, []);
 
-  // --- Derived Data for Dropdowns ---
-  const uniqueSources = useMemo(() => {
-    const sources = new Set(leads.map(l => l.source).filter(Boolean));
-    return Array.from(sources);
-  }, [leads]);
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = {
-      'New': 0, 
-      'Connected': 0, 
-      'Qualified': 0, 
-      'Quoted': 0,
-      'Converted': 0,
-      'Lost': 0,
-      'Disqualified': 0
-    };
-    leads.forEach(lead => {
-      if (counts[lead.status] !== undefined) {
-        counts[lead.status]++;
-      }
-    });
-    return counts;
-  }, [leads]);
-
-
-  // --- Filtering & Sorting Logic ---
-  const filteredLeads = useMemo(() => {
-    return leads
-      .filter(lead => {
-        // 1. Search Filter (Name, Phone, Email, Location, Source)
-        const query = searchQuery.toLowerCase().trim();
-        if (!query) return true;
-
-        const matchesSearch = 
-          (lead.name && lead.name.toLowerCase().includes(query)) || 
-          (lead.phone && lead.phone.toLowerCase().includes(query)) || 
-          (lead.email && lead.email.toLowerCase().includes(query)) || 
-          (lead.location && lead.location.toLowerCase().includes(query)) ||
-          (lead.source && lead.source.toLowerCase().includes(query));
-
-        return matchesSearch;
-      })
-      .filter(lead => {
-        // 2. Status Filter
-        if (statusFilter !== 'All' && lead.status !== statusFilter) return false;
-        // 3. Priority Filter
-        if (priorityFilter !== 'All' && lead.priority !== priorityFilter) return false;
-        // 4. Source Filter
-        if (sourceFilter !== 'All' && lead.source !== sourceFilter) return false;
-        
-        return true;
-      })
-      .sort((a, b) => {
-        // 5. Sorting
-        const dateA = new Date(a.createdAt).getTime();
-        const dateB = new Date(b.createdAt).getTime();
-        
-        if (sortOrder === 'newest') return dateB - dateA; // Newest first
-        if (sortOrder === 'oldest') return dateA - dateB; // Oldest first
-        if (sortOrder === 'value-high') return (b.value || 0) - (a.value || 0); // Value High to Low
-        
-        // "Next Follow-up" logic: usually implies oldest Last Contacted first (who hasn't been touched in a while)
-        if (sortOrder === 'follow-up') return dateA - dateB; 
-        
-        return 0;
-      });
-  }, [leads, searchQuery, statusFilter, priorityFilter, sourceFilter, sortOrder]);
-
-
-  const totalOpportunity = useMemo(() => 
-    leads.reduce((acc, lead) => acc + (lead.value || 0), 0)
-  , [leads]);
-  
-  const totalRevenue = useMemo(() => 
-    leads
-      .filter(l => l.status === 'Quoted' || l.status === 'Qualified' || l.status === 'Converted')
-      .reduce((acc, lead) => acc + (lead.value || 0), 0)
-  , [leads]);
-
-  // Define Columns
-  const columns: { status: LeadStatus; color: string; count: number }[] = [
-    { status: 'New', color: 'bg-brand-blue', count: filteredLeads.filter(l => l.status === 'New').length },
-    { status: 'Connected', color: 'bg-brand-yellow', count: filteredLeads.filter(l => l.status === 'Connected').length },
-    { status: 'Qualified', color: 'bg-brand-purple', count: filteredLeads.filter(l => l.status === 'Qualified').length },
-    { status: 'Quoted', color: 'bg-brand-cyan', count: filteredLeads.filter(l => l.status === 'Quoted').length },
-    { status: 'Converted', color: 'bg-brand-green', count: filteredLeads.filter(l => l.status === 'Converted').length },
-    { status: 'Lost', color: 'bg-brand-slate', count: filteredLeads.filter(l => l.status === 'Lost').length },
-    { status: 'Disqualified', color: 'bg-brand-red', count: filteredLeads.filter(l => l.status === 'Disqualified').length },
-  ];
-
-  const handleAddLead = async (newLeadData: any) => {
-    if (!currentUser) return;
-    try {
-      const optimisticLead: Lead = {
-        ...newLeadData,
-        id: Math.random().toString(36).substr(2, 9),
-        user_id: currentUser.id,
-        age: 'Just now',
-        lastContacted: 'Never',
-        rating: 0,
-        createdAt: new Date().toISOString(),
-        notesList: [],
-        photos: [],
-        activityLog: []
-      };
-      setLeads([optimisticLead, ...leads]);
-
-      const commonData = {
-          name: newLeadData.name,
-          phone: newLeadData.phone,
-          email: newLeadData.email,
-          status: 'New',
-          priority: newLeadData.priority,
-          source: newLeadData.source,
-          location: newLeadData.location,
-          value: newLeadData.value || 0,
-          created_at: new Date().toISOString(),
-          last_contacted_at: null,
-          notes_list: [],
-          photos: [],
-          activity_log: []
-      };
-
-      // 1. Try inserting WITH user_id
-      let { data, error } = await supabase
-        .from('leads')
-        .insert([{
-          user_id: currentUser.id, // Assign to current user
-          ...commonData
-        }])
-        .select();
-
-      // 2. Fallback: If column missing (42703 or PGRST204), insert without user_id
-      if (error && (error.code === '42703' || error.code === 'PGRST204' || error.message.includes('column'))) {
-           console.warn('Falling back to legacy insert (no user_id).');
-           const retry = await supabase.from('leads').insert([commonData]).select();
-           data = retry.data;
-           error = retry.error;
-      }
-
-      if (error) throw error;
-      if (data && data[0]) fetchLeads();
-    } catch (err: any) {
-      console.error('Error adding lead:', JSON.stringify(err, null, 2));
-      // No alert needed for minor failures if optimistic UI is there, but usually good to sync
-      fetchLeads();
+  // --- Data Fetching ---
+  const fetchLeads = async () => {
+    setIsLoading(true);
+    const { data, error } = await supabase.from('leads').select('*').order('created_at', { ascending: false });
+    if (data) {
+        setLeads(data.map((item: any) => ({
+            ...item,
+            createdAt: item.created_at,
+            lastContacted: timeAgo(item.last_contacted_at),
+            age: formatAge(item.created_at),
+            callAttempts: item.call_attempts || 0,
+            notesList: item.notes_list || [],
+            photos: item.photos || [],
+            documents: item.documents || [],
+            activityLog: item.activity_log || [],
+            materials: item.materials || [],
+            installationDate: item.installation_date,
+            visitDate: item.visit_date
+        })));
     }
-  };
-  
-  const handleLeadClick = (lead: Lead) => {
-    setSelectedLead(lead);
-    setView('detail');
+    setIsLoading(false);
   };
 
-  const handleUpdateLead = async (updatedLead: Lead) => {
-    // 1. Update local state to reflect changes immediately (Optimistic UI)
-    setLeads(prev => prev.map(l => l.id === updatedLead.id ? updatedLead : l));
-    if (selectedLead?.id === updatedLead.id) {
-        setSelectedLead(updatedLead);
-    }
-
-    // 2. Persist to Supabase
-    try {
-        const payload = {
-            name: updatedLead.name,
-            status: updatedLead.status,
-            priority: updatedLead.priority,
-            phone: updatedLead.phone,
-            email: updatedLead.email,
-            source: updatedLead.source,
-            location: updatedLead.location,
-            value: updatedLead.value || 0,
-            rating: updatedLead.rating || 0,
-            address: updatedLead.address || null,
-            service: updatedLead.service || null,
-            timeline: updatedLead.timeline || null,
-            budget: updatedLead.budget || null,
-            call_attempts: updatedLead.callAttempts || 0,
-            quoted_value: updatedLead.quotedValue || null,
-            job_value: updatedLead.jobValue || null,
-            notes_list: updatedLead.notesList || [],
-            photos: updatedLead.photos || [],
-            activity_log: updatedLead.activityLog || []
-        };
-
-        const { error } = await supabase
-            .from('leads')
-            .update(payload)
-            .eq('id', updatedLead.id);
-
-        if (error) throw error;
-    } catch (err: any) {
-        console.error('Error updating lead in DB:', JSON.stringify(err, null, 2));
-        
-        // If error is related to missing columns, log helpful message
-        if (err.message && (err.message.includes('column') || err.message.includes('exist'))) {
-            alert("Database schema mismatch: Please run the SQL commands found in sql_commands.txt in your Supabase SQL Editor.");
-        }
-    }
+  const fetchStock = async () => {
+      const { data } = await supabase.from('stock_items').select('*').order('created_at', { ascending: false });
+      if (data) setStockItems(data);
   };
 
-  const handleDeleteLead = async (id: string) => {
-      // 1. Optimistic Delete
-      setLeads(prev => prev.filter(l => l.id !== id));
-      setSelectedLead(null);
-      setView('dashboard');
+  const fetchInvoices = async () => {
+      const { data } = await supabase.from('invoices').select('*').order('created_at', { ascending: false });
+      if (data) setInvoices(data);
+  };
 
-      // 2. Persist Delete
-      const { error } = await supabase
-        .from('leads')
-        .delete()
-        .eq('id', id);
+  // --- Stock Handlers ---
+  const handleAddStock = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if(!newStockItem.name) return;
       
-      if (error) {
-        console.error('Error deleting lead:', JSON.stringify(error, null, 2));
-        alert("Failed to delete lead from DB.");
-        fetchLeads(); // Revert on error
+      const { error } = await supabase.from('stock_items').insert([{
+          name: newStockItem.name,
+          supplier: newStockItem.supplier || 'Unknown',
+          quantity: Number(newStockItem.qty) || 0,
+          unit: newStockItem.unit
+      }]);
+
+      if (!error) {
+          fetchStock();
+          setNewStockItem({ name: '', supplier: '', qty: '', unit: 'pcs' });
+          setIsStockModalOpen(false);
       }
   };
 
-  const getStatusColor = (status: string) => {
-    switch(status) {
-      case 'New': return 'bg-brand-blue text-white';
-      case 'Connected': return 'bg-brand-yellow text-white';
-      case 'Qualified': return 'bg-brand-purple text-white';
-      case 'Quoted': return 'bg-brand-cyan text-white';
-      case 'Converted': return 'bg-brand-green text-white';
-      case 'Lost': return 'bg-brand-slate text-white';
-      case 'Disqualified': return 'bg-brand-red text-white';
-      default: return 'bg-gray-500 text-white';
-    }
+  const handleDeleteStock = async (id: string) => {
+      if(!window.confirm("Are you sure you want to delete this item?")) return;
+      await supabase.from('stock_items').delete().eq('id', id);
+      fetchStock();
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch(priority) {
-      case 'High': return 'text-red-600 bg-red-50';
-      case 'Medium': return 'text-brand-blue bg-blue-50';
-      case 'Low': return 'text-gray-600 bg-gray-100';
-      default: return 'text-gray-600';
-    }
+  // --- Billing Handlers ---
+  const handleAddInvoice = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if(!newInvoice.client_name) return;
+
+      const { error } = await supabase.from('invoices').insert([{
+          invoice_number: newInvoice.invoice_number || `INV-${Math.floor(Math.random()*10000)}`,
+          client_name: newInvoice.client_name,
+          amount: Number(newInvoice.amount) || 0,
+          status: newInvoice.status,
+          due_date: newInvoice.due_date ? new Date(newInvoice.due_date).toISOString() : null
+      }]);
+
+      if (!error) {
+          fetchInvoices();
+          setNewInvoice({ client_name: '', amount: '', status: 'Pending', due_date: '', invoice_number: '' });
+          setIsInvoiceModalOpen(false);
+      }
   };
 
-  const DashboardContent = () => (
-    <div className="max-w-[1600px] mx-auto p-4 lg:p-8 animate-in fade-in duration-500">
-      {/* Filters and Controls */}
-      <div className="mb-8 space-y-4">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-          <input 
-            type="text" 
-            placeholder="Search by name, phone, email, city, or source..." 
-            className="w-full bg-[#eae6de] border-none rounded-lg py-3 pl-10 pr-4 text-gray-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition-all"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
+  const handleDeleteInvoice = async (id: string) => {
+      if(!window.confirm("Delete this invoice?")) return;
+      await supabase.from('invoices').delete().eq('id', id);
+      fetchInvoices();
+  };
 
-        <div className="flex flex-wrap justify-between items-center gap-4">
-          <div className="flex flex-wrap gap-3 items-center">
-             {/* View Toggle */}
-            <div className="mr-2">
-               <FilterDropdown 
-                  label="View"
-                  fixedLabel="View"
-                  value={dashboardView}
-                  onChange={(v) => setDashboardView(v as any)}
-                  icon={<LayoutGrid size={16} />}
-                  options={[
-                    { label: 'Simple', value: 'simple', icon: <SimpleIcon size={16} /> },
-                    { label: 'Table', value: 'table', icon: <TableIcon size={16} /> },
-                    { label: 'Pipeline', value: 'pipeline', icon: <PipelineIcon size={16} /> },
-                  ]}
-               />
-            </div>
-            
-            <div className="flex items-center gap-3 flex-wrap">
-               <Filter size={18} className="text-gray-400 mr-1" />
-               
-               {/* Status Filter */}
-               <FilterDropdown 
-                  label={`All Status (${leads.length})`}
-                  value={statusFilter}
-                  onChange={setStatusFilter}
-                  options={[
-                    { label: `All Status (${leads.length})`, value: 'All' },
-                    { label: 'New', value: 'New', count: statusCounts['New'] },
-                    { label: 'Connected', value: 'Connected', count: statusCounts['Connected'] },
-                    { label: 'Qualified', value: 'Qualified', count: statusCounts['Qualified'] },
-                    { label: 'Quoted', value: 'Quoted', count: statusCounts['Quoted'] },
-                    { label: 'Converted', value: 'Converted', count: statusCounts['Converted'] },
-                    { label: 'Lost', value: 'Lost', count: statusCounts['Lost'] },
-                    { label: 'Disqualified', value: 'Disqualified', count: statusCounts['Disqualified'] },
-                  ]}
-               />
+  const handleUpdateLead = (updated: Lead) => {
+      setLeads(prev => prev.map(l => l.id === updated.id ? updated : l));
+      if (selectedLead?.id === updated.id) setSelectedLead(updated);
+  };
 
-               {/* Priority Filter */}
-               <FilterDropdown 
-                  label="All Priority"
-                  value={priorityFilter}
-                  onChange={setPriorityFilter}
-                  options={[
-                    { label: 'All Priority', value: 'All' },
-                    { label: 'High', value: 'High' },
-                    { label: 'Medium', value: 'Medium' },
-                    { label: 'Low', value: 'Low' },
-                  ]}
-               />
+  // Stats for "Home"
+  const stats = useMemo(() => {
+     const newLeads = leads.filter(l => l.status === 'New' || l.status === 'S0-New').length;
+     const inProd = leads.filter(l => l.status === 'S2-Production').length;
+     const install = leads.filter(l => l.status === 'S3-Installation').length;
+     const delayed = leads.filter(l => l.status === 'S1-Procurement').length; 
+     return { newLeads, inProd, install, delayed };
+  }, [leads]);
 
-               {/* Source Filter */}
-               <FilterDropdown 
-                  label="All Sources"
-                  value={sourceFilter}
-                  onChange={setSourceFilter}
-                  options={[
-                    { label: 'All Sources', value: 'All' },
-                    ...uniqueSources.map(s => ({ label: s, value: s }))
-                  ]}
-               />
+  // --- Views ---
 
-               {/* Sort Order */}
-               <div className="ml-2 pl-4 border-l border-[#dcd6ca]">
-                <FilterDropdown 
-                    label="Sort By"
-                    value={sortOrder}
-                    onChange={setSortOrder}
-                    options={[
-                      { label: 'Newest First', value: 'newest' },
-                      { label: 'Next Follow-up', value: 'follow-up' },
-                      { label: 'Highest Value', value: 'value-high' },
-                      { label: 'Oldest First', value: 'oldest' },
-                    ]}
-                />
-               </div>
-            </div>
+  const renderSidebar = () => (
+      <div className="w-64 bg-[#1f2937] text-gray-300 flex flex-col h-screen fixed left-0 top-0 z-20">
+          <div className="p-6 border-b border-gray-700">
+              <h1 className="text-xl font-bold text-white tracking-tight">CRM DecoPro</h1>
+              <div className="text-xs text-gray-500 mt-1">Cabinetry & Renovation</div>
           </div>
-
-          <button 
-            onClick={() => setIsModalOpen(true)}
-            className="bg-brand-orange hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center gap-2"
-          >
-            <Plus size={18} />
-            Add Lead
-          </button>
-        </div>
-      </div>
-
-      {/* Stats Area */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-        <StatsCard 
-          title="Pipeline Opportunity" 
-          value={`$${totalOpportunity.toLocaleString('en-US', { minimumFractionDigits: 0 })}`}
-          subtitle="Total value of all leads"
-          type="opportunity"
-        />
-        <StatsCard 
-          title="Potential Revenue" 
-          value={`$${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 0 })}`}
-          subtitle="Value of Qualified & Quoted leads"
-          type="revenue"
-        />
-      </div>
-
-      {/* Loading State */}
-      {isLoading && (
-        <div className="flex justify-center items-center h-64 text-gray-500">
-          <Loader2 className="animate-spin mr-2" /> Loading leads...
-        </div>
-      )}
-
-      {/* --- PIPELINE VIEW --- */}
-      {!isLoading && dashboardView === 'pipeline' && (
-        <div className="flex overflow-x-auto pb-4 gap-6 min-h-[600px]">
-          {columns.map((col) => {
-             if (statusFilter !== 'All' && col.status !== statusFilter) return null;
-             return (
-              <div key={col.status} className={`flex-none w-80 ${statusFilter !== 'All' ? 'lg:w-1/3' : 'lg:w-[calc(25%-18px)]'} flex flex-col transition-all duration-300`}>
-                <div className={`${col.color} text-white px-4 py-3 rounded-t-lg flex justify-between items-center mb-3 shadow-sm`}>
-                  <span className="font-semibold">{col.status}</span>
-                  <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-medium">{col.count}</span>
-                </div>
-                <div className="flex-1 space-y-3">
-                  {filteredLeads
-                    .filter(lead => lead.status === col.status)
-                    .map(lead => (
-                      <LeadCard 
-                        key={lead.id} 
-                        lead={lead} 
-                        onClick={handleLeadClick} 
-                      />
-                    ))}
-                  {filteredLeads.filter(lead => lead.status === col.status).length === 0 && (
-                    <div className="text-center py-8 border-2 border-dashed border-gray-300 rounded-lg text-gray-400 text-sm">
-                      No leads
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* --- TABLE VIEW --- */}
-      {!isLoading && dashboardView === 'table' && (
-        <div className="bg-[#fcfbf9] rounded-xl shadow-sm border border-beige-300 overflow-hidden animate-in fade-in">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600">
-              <thead className="bg-[#f3f0e8] text-gray-900 font-semibold border-b border-beige-300">
-                <tr>
-                  <th className="px-6 py-4">Name</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Priority</th>
-                  <th className="px-6 py-4">Value</th>
-                  <th className="px-6 py-4">Contact</th>
-                  <th className="px-6 py-4">Source</th>
-                  <th className="px-6 py-4">Date Added</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-beige-300">
-                {filteredLeads.map((lead) => (
-                  <tr 
-                    key={lead.id} 
-                    onClick={() => handleLeadClick(lead)}
-                    className="hover:bg-beige-200/50 transition-colors cursor-pointer"
-                  >
-                    <td className="px-6 py-4 font-medium text-gray-900">{lead.name}</td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(lead.status)}`}>
-                        {lead.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                       <span className={`px-2 py-0.5 rounded text-xs font-medium ${getPriorityColor(lead.priority)}`}>
-                        {lead.priority}
-                       </span>
-                    </td>
-                    <td className="px-6 py-4 font-medium">
-                      {lead.value ? `$${lead.value.toLocaleString()}` : '-'}
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs flex items-center gap-1"><Phone size={12}/> {lead.phone}</span>
-                        <span className="text-xs flex items-center gap-1 text-gray-500"><Mail size={12}/> {lead.email}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">{lead.source}</td>
-                    <td className="px-6 py-4 text-gray-500">{new Date(lead.createdAt).toLocaleDateString()}</td>
-                  </tr>
-                ))}
-                {filteredLeads.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
-                      No leads found matching your filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <nav className="flex-1 p-4 space-y-2">
+              <button onClick={() => setCurrentView('home')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${currentView === 'home' ? 'bg-brand-orange text-white' : 'hover:bg-gray-800'}`}>
+                  <Home size={20}/> Dashboard
+              </button>
+              <button onClick={() => setCurrentView('projects')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${currentView === 'projects' ? 'bg-brand-orange text-white' : 'hover:bg-gray-800'}`}>
+                  <ClipboardList size={20}/> Projects
+              </button>
+              <button onClick={() => setCurrentView('stock')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${currentView === 'stock' ? 'bg-brand-orange text-white' : 'hover:bg-gray-800'}`}>
+                  <Package size={20}/> Stock
+              </button>
+              <button onClick={() => setCurrentView('billing')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${currentView === 'billing' ? 'bg-brand-orange text-white' : 'hover:bg-gray-800'}`}>
+                  <FileText size={20}/> Billing
+              </button>
+              <button onClick={() => setCurrentView('calendar')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${currentView === 'calendar' ? 'bg-brand-orange text-white' : 'hover:bg-gray-800'}`}>
+                  <Calendar size={20}/> Calendar
+              </button>
+          </nav>
+          <div className="p-4 border-t border-gray-700 space-y-2">
+              <button onClick={() => setCurrentView('profile')} className={`w-full flex items-center gap-3 px-4 py-2 hover:text-white transition-colors text-sm ${currentView === 'profile' ? 'text-white' : ''}`}>
+                  <User size={16}/> Profile & Partners
+              </button>
+              <button onClick={() => setCurrentView('settings')} className={`w-full flex items-center gap-3 px-4 py-2 hover:text-white transition-colors text-sm ${currentView === 'settings' ? 'text-white' : ''}`}>
+                  <SettingsIcon size={16}/> Settings
+              </button>
+              <button onClick={onLogout} className="w-full flex items-center gap-3 px-4 py-2 hover:text-white transition-colors text-sm">
+                  <LogOut size={16}/> Logout
+              </button>
           </div>
-        </div>
-      )}
-
-      {/* --- SIMPLE VIEW --- */}
-      {!isLoading && dashboardView === 'simple' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 animate-in fade-in">
-          {filteredLeads.map((lead) => (
-            <div 
-                key={lead.id} 
-                onClick={() => handleLeadClick(lead)}
-                className="bg-[#fcfbf9] p-5 rounded-lg border border-beige-300 hover:shadow-md transition-all cursor-pointer"
-            >
-              <div className="flex justify-between items-start mb-3">
-                 <div className="font-bold text-gray-800 truncate pr-2">{lead.name}</div>
-                 <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
-                   lead.status === 'New' ? 'bg-brand-blue' :
-                   lead.status === 'Connected' ? 'bg-brand-yellow' :
-                   lead.status === 'Qualified' ? 'bg-brand-purple' : 
-                   lead.status === 'Quoted' ? 'bg-brand-cyan' :
-                   lead.status === 'Converted' ? 'bg-brand-green' :
-                   lead.status === 'Lost' ? 'bg-brand-slate' : 'bg-brand-red'
-                 }`} />
-              </div>
-              
-              <div className="text-xs text-gray-500 mb-3 flex flex-col gap-1.5">
-                 <div className="flex items-center gap-2">
-                   <Phone size={14} className="text-gray-400"/> {lead.phone}
-                 </div>
-                 <div className="flex items-center gap-2">
-                   <Calendar size={14} className="text-gray-400"/> {new Date(lead.createdAt).toLocaleDateString()}
-                 </div>
-              </div>
-
-              <div className="flex justify-between items-center pt-3 border-t border-gray-100">
-                <span className={`px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider ${getPriorityColor(lead.priority)}`}>
-                  {lead.priority}
-                </span>
-                <span className="font-semibold text-gray-700 text-sm">
-                  {lead.value ? `$${lead.value.toLocaleString()}` : '$0'}
-                </span>
-              </div>
-            </div>
-          ))}
-          {filteredLeads.length === 0 && (
-             <div className="col-span-full text-center py-12 text-gray-500 border-2 border-dashed border-gray-300 rounded-xl">
-               No leads found.
-             </div>
-          )}
-        </div>
-      )}
-    </div>
+      </div>
   );
 
-  return (
-    <div className="min-h-screen bg-beige-200 font-sans text-gray-800">
-      {/* Top Navigation */}
-      <nav className="flex items-center justify-between px-6 py-4 bg-beige-200">
-        <div className="flex items-center gap-4">
-          <h1 className="text-xl font-bold tracking-tight text-gray-900">MTM Lead Flow</h1>
-          <span className="text-sm font-medium text-gray-500">CRM Dashboard</span>
-        </div>
-        
-        <div className="flex items-center gap-4">
-           <button 
-            onClick={() => setView('settings')}
-            className="p-2 text-gray-600 hover:bg-beige-300 rounded-full transition-colors"
-            title="Settings"
-          >
-            <SettingsIcon size={20} />
-          </button>
-          <button 
-            onClick={() => setView('profile')}
-            className="p-2 text-gray-600 hover:bg-beige-300 rounded-full transition-colors"
-            title="Profile"
-          >
-            <User size={20} />
-          </button>
-          <button onClick={onLogout} className="p-2 text-gray-600 hover:bg-beige-300 rounded-full transition-colors" title="Logout">
-            <LogOut size={20} />
-          </button>
-        </div>
-      </nav>
+  const renderHome = () => (
+      <div className="p-8 max-w-7xl mx-auto animate-in fade-in">
+          <h2 className="text-2xl font-bold text-gray-800 mb-6">Overview</h2>
+          
+          <div className="bg-white rounded-xl shadow-sm border border-beige-300 p-6 mb-8">
+              <h3 className="text-lg font-bold text-gray-800 mb-4 border-b border-gray-100 pb-2">ACTIVITIES OF THE DAY</h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500">
+                      <div className="text-2xl font-bold text-blue-700">{stats.inProd}</div>
+                      <div className="text-sm text-blue-600 font-medium">Projects in Prod</div>
+                  </div>
+                  <div className="bg-red-50 p-4 rounded-lg border-l-4 border-red-500">
+                      <div className="text-2xl font-bold text-red-700">{stats.delayed}</div>
+                      <div className="text-sm text-red-600 font-medium">Delayed / Appro</div>
+                  </div>
+                  <div className="bg-yellow-50 p-4 rounded-lg border-l-4 border-yellow-500">
+                      <div className="text-2xl font-bold text-yellow-700">{stats.newLeads}</div>
+                      <div className="text-sm text-yellow-600 font-medium">Pending Validation</div>
+                  </div>
+                  <div className="bg-green-50 p-4 rounded-lg border-l-4 border-green-500">
+                      <div className="text-2xl font-bold text-green-700">{stats.install}</div>
+                      <div className="text-sm text-green-600 font-medium">To Install (Week)</div>
+                  </div>
+              </div>
+          </div>
 
-      {/* Main Content */}
-      <main>
-        {view === 'dashboard' && <DashboardContent />}
-        {view === 'settings' && (
-          <Settings 
-            onBack={() => setView('dashboard')}
-          />
-        )}
-        {view === 'profile' && (
-          <Profile 
-            onBack={() => setView('dashboard')} 
-            leads={leads}
-            user={currentUser}
-            onUpdateLeads={fetchLeads} // Allow Profile import to refresh list
-          />
-        )}
-        {view === 'detail' && selectedLead && (
-            <LeadDetail 
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <div className="bg-white rounded-xl shadow-sm border border-beige-300 p-6">
+                  <h3 className="font-bold text-gray-800 mb-4">PROJECTS BY STATUS</h3>
+                  <div className="space-y-3">
+                      <div className="flex justify-between p-3 bg-gray-50 rounded"><span>S0 New</span> <span className="font-bold">{leads.filter(l=>l.status === 'S0-New' || l.status === 'New').length}</span></div>
+                      <div className="flex justify-between p-3 bg-yellow-50 rounded text-yellow-800"><span>S1 Procurement</span> <span className="font-bold">{leads.filter(l=>l.status === 'S1-Procurement').length}</span></div>
+                      <div className="flex justify-between p-3 bg-blue-50 rounded text-blue-800"><span>S2 Production</span> <span className="font-bold">{leads.filter(l=>l.status === 'S2-Production').length}</span></div>
+                      <div className="flex justify-between p-3 bg-purple-50 rounded text-purple-800"><span>S3 Installation</span> <span className="font-bold">{leads.filter(l=>l.status === 'S3-Installation').length}</span></div>
+                      <div className="flex justify-between p-3 bg-green-50 rounded text-green-800"><span>S4 Closed</span> <span className="font-bold">{leads.filter(l=>l.status === 'S4-Closed').length}</span></div>
+                  </div>
+              </div>
+          </div>
+      </div>
+  );
+
+  const renderStock = () => (
+      <div className="p-8 max-w-7xl mx-auto animate-in fade-in relative">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-2xl font-bold text-gray-800">Stock & Procurement</h2>
+            <button onClick={() => setIsStockModalOpen(true)} className="bg-brand-orange text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-orange-700 transition-colors shadow-sm">+ Add Item</button>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm border border-beige-300 overflow-hidden">
+             <table className="w-full text-sm text-left">
+                 <thead className="bg-gray-100 text-gray-600 font-semibold">
+                     <tr><th className="p-4">Item Name</th><th className="p-4">Supplier</th><th className="p-4">Qty</th><th className="p-4">Unit</th><th className="p-4">Actions</th></tr>
+                 </thead>
+                 <tbody className="divide-y divide-gray-100">
+                     {stockItems.map((item) => (
+                         <tr key={item.id} className="hover:bg-gray-50">
+                             <td className="p-4 font-medium text-gray-800">{item.name}</td>
+                             <td className="p-4 text-gray-600">{item.supplier}</td>
+                             <td className="p-4 font-bold text-blue-600">{item.quantity}</td>
+                             <td className="p-4 text-gray-500">{item.unit}</td>
+                             <td className="p-4">
+                                <button onClick={() => handleDeleteStock(item.id)} className="text-red-400 hover:text-red-600 p-1"><Trash2 size={16}/></button>
+                             </td>
+                         </tr>
+                     ))}
+                     {stockItems.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-gray-400">No stock items yet.</td></tr>}
+                 </tbody>
+             </table>
+          </div>
+
+          {isStockModalOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+                  <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl animate-in zoom-in-95">
+                      <div className="flex justify-between items-center mb-4">
+                          <h3 className="text-lg font-bold">Add Stock Item</h3>
+                          <button onClick={() => setIsStockModalOpen(false)}><X size={20}/></button>
+                      </div>
+                      <form onSubmit={handleAddStock} className="space-y-4">
+                          <div>
+                              <label className="block text-sm font-medium mb-1">Item Name</label>
+                              <input required value={newStockItem.name} onChange={e => setNewStockItem({...newStockItem, name: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" placeholder="e.g. Screws" />
+                          </div>
+                          <div>
+                              <label className="block text-sm font-medium mb-1">Supplier</label>
+                              <input required value={newStockItem.supplier} onChange={e => setNewStockItem({...newStockItem, supplier: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" placeholder="e.g. Home Depot" />
+                          </div>
+                          <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-sm font-medium mb-1">Quantity</label>
+                                <input required type="number" value={newStockItem.qty} onChange={e => setNewStockItem({...newStockItem, qty: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" placeholder="0" />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-medium mb-1">Unit</label>
+                                <input required value={newStockItem.unit} onChange={e => setNewStockItem({...newStockItem, unit: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" placeholder="pcs" />
+                              </div>
+                          </div>
+                          <button type="submit" className="w-full bg-brand-orange text-white py-2 rounded font-bold hover:bg-orange-700">Save Item</button>
+                      </form>
+                  </div>
+              </div>
+          )}
+      </div>
+  );
+  
+  const renderBilling = () => (
+      <div className="p-8 max-w-7xl mx-auto animate-in fade-in relative">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-2xl font-bold text-gray-800">Billing & Invoices</h2>
+            <button onClick={() => setIsInvoiceModalOpen(true)} className="bg-brand-orange text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-orange-700 transition-colors shadow-sm">+ Create Invoice</button>
+          </div>
+          <div className="bg-white rounded-xl shadow-sm border border-beige-300 overflow-hidden">
+             <table className="w-full text-sm text-left">
+                 <thead className="bg-gray-100 text-gray-600 font-semibold">
+                     <tr><th className="p-4">Invoice #</th><th className="p-4">Client</th><th className="p-4">Amount</th><th className="p-4">Status</th><th className="p-4">Due Date</th><th className="p-4">Actions</th></tr>
+                 </thead>
+                 <tbody className="divide-y divide-gray-100">
+                     {invoices.map((inv) => (
+                         <tr key={inv.id} className="hover:bg-gray-50">
+                             <td className="p-4 font-mono text-gray-600">{inv.invoice_number}</td>
+                             <td className="p-4 font-medium text-gray-800">{inv.client_name}</td>
+                             <td className="p-4 font-bold text-gray-900">${inv.amount?.toLocaleString()}</td>
+                             <td className="p-4">
+                                 <span className={`px-2 py-1 rounded text-xs font-bold ${
+                                     inv.status === 'Paid' ? 'bg-green-100 text-green-700' :
+                                     inv.status === 'Overdue' ? 'bg-red-100 text-red-700' :
+                                     'bg-yellow-100 text-yellow-700'
+                                 }`}>{inv.status}</span>
+                             </td>
+                             <td className="p-4 text-gray-500">{inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '-'}</td>
+                             <td className="p-4">
+                                <button onClick={() => handleDeleteInvoice(inv.id)} className="text-red-400 hover:text-red-600 p-1"><Trash2 size={16}/></button>
+                             </td>
+                         </tr>
+                     ))}
+                     {invoices.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-gray-400">No invoices generated yet.</td></tr>}
+                 </tbody>
+             </table>
+          </div>
+
+          {/* Invoice Modal */}
+          {isInvoiceModalOpen && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+                  <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl animate-in zoom-in-95">
+                      <div className="flex justify-between items-center mb-4">
+                          <h3 className="text-lg font-bold">Create Invoice</h3>
+                          <button onClick={() => setIsInvoiceModalOpen(false)}><X size={20}/></button>
+                      </div>
+                      <form onSubmit={handleAddInvoice} className="space-y-4">
+                           <div>
+                              <label className="block text-sm font-medium mb-1">Invoice Number (Optional)</label>
+                              <input value={newInvoice.invoice_number} onChange={e => setNewInvoice({...newInvoice, invoice_number: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" placeholder="Auto-generated if empty" />
+                          </div>
+                          <div>
+                              <label className="block text-sm font-medium mb-1">Client Name</label>
+                              <select 
+                                required 
+                                value={newInvoice.client_name} 
+                                onChange={e => setNewInvoice({...newInvoice, client_name: e.target.value})}
+                                className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900"
+                              >
+                                  <option value="">Select a Client</option>
+                                  {leads.map(l => <option key={l.id} value={l.name}>{l.name}</option>)}
+                                  <option value="Walk-in Customer">Walk-in Customer</option>
+                              </select>
+                          </div>
+                          <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-sm font-medium mb-1">Amount ($)</label>
+                                <input required type="number" value={newInvoice.amount} onChange={e => setNewInvoice({...newInvoice, amount: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" placeholder="0.00" />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-medium mb-1">Status</label>
+                                <select value={newInvoice.status} onChange={e => setNewInvoice({...newInvoice, status: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900">
+                                    <option value="Pending">Pending</option>
+                                    <option value="Paid">Paid</option>
+                                    <option value="Overdue">Overdue</option>
+                                </select>
+                              </div>
+                          </div>
+                          <div>
+                              <label className="block text-sm font-medium mb-1">Due Date</label>
+                              <input type="date" value={newInvoice.due_date} onChange={e => setNewInvoice({...newInvoice, due_date: e.target.value})} className="w-full bg-white border border-gray-300 rounded p-2 text-gray-900" />
+                          </div>
+                          <button type="submit" className="w-full bg-brand-orange text-white py-2 rounded font-bold hover:bg-orange-700">Create Invoice</button>
+                      </form>
+                  </div>
+              </div>
+          )}
+      </div>
+  );
+
+  const renderProjects = () => (
+      <div className="p-4 lg:p-8 max-w-[1600px] mx-auto animate-in fade-in">
+          <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-gray-800">Projects Pipeline</h2>
+              <button onClick={() => setIsModalOpen(true)} className="bg-brand-orange text-white px-4 py-2 rounded-lg flex items-center gap-2 font-medium shadow-sm hover:bg-orange-700 transition-colors">
+                  <Plus size={18}/> New Project
+              </button>
+          </div>
+          
+          <div className="flex overflow-x-auto pb-4 gap-6 min-h-[600px]">
+              {[
+                {id: 'S0-New', label: 'S0 New', color: 'bg-gray-500'},
+                {id: 'S1-Procurement', label: 'S1 Appro', color: 'bg-yellow-600'},
+                {id: 'S2-Production', label: 'S2 Prod', color: 'bg-blue-600'},
+                {id: 'S3-Installation', label: 'S3 Install', color: 'bg-purple-600'},
+                {id: 'S4-Closed', label: 'S4 Closed', color: 'bg-green-600'}
+              ].map(col => (
+                  <div key={col.id} className="flex-none w-80 flex flex-col">
+                      <div className={`${col.color} text-white px-4 py-3 rounded-t-lg flex justify-between items-center mb-3 shadow-sm`}>
+                          <span className="font-bold">{col.label}</span>
+                          <span className="bg-white/20 px-2 py-0.5 rounded text-xs font-bold">
+                              {leads.filter(l => l.status === col.id || (col.id === 'S0-New' && l.status === 'New')).length}
+                          </span>
+                      </div>
+                      <div className="space-y-3">
+                          {leads
+                            .filter(l => l.status === col.id || (col.id === 'S0-New' && l.status === 'New'))
+                            .map(lead => (
+                                <LeadCard key={lead.id} lead={lead} onClick={(l) => { setSelectedLead(l); setCurrentView('projects'); }} />
+                            ))}
+                      </div>
+                  </div>
+              ))}
+          </div>
+      </div>
+  );
+
+  // Main Render Switch
+  return (
+    <div className="min-h-screen bg-beige-200 font-sans text-gray-800 flex">
+      {renderSidebar()}
+      
+      <main className="flex-1 ml-64 bg-beige-200 min-h-screen">
+         {selectedLead ? (
+             <LeadDetail 
                 lead={selectedLead} 
-                onBack={() => setView('dashboard')}
-                onUpdate={handleUpdateLead}
-                onDelete={handleDeleteLead}
-            />
-        )}
+                onBack={() => setSelectedLead(null)} 
+                onUpdate={handleUpdateLead} 
+                onDelete={() => { setSelectedLead(null); fetchLeads(); }} 
+             />
+         ) : (
+             <>
+                 {currentView === 'home' && renderHome()}
+                 {currentView === 'projects' && renderProjects()}
+                 {currentView === 'stock' && renderStock()}
+                 {currentView === 'billing' && renderBilling()}
+                 {currentView === 'calendar' && <div className="p-8"><CalendarView leads={leads} /></div>}
+                 {currentView === 'settings' && <Settings onBack={() => setCurrentView('home')} />}
+                 {currentView === 'profile' && <Profile onBack={() => setCurrentView('home')} leads={leads} user={user} onUpdateLeads={fetchLeads}/>}
+             </>
+         )}
       </main>
 
-      <AddLeadModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)}
-        onAdd={handleAddLead}
-      />
+      <AddLeadModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAdd={() => { setIsModalOpen(false); fetchLeads(); }} />
     </div>
   );
 };

@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { X, DollarSign } from 'lucide-react';
 import { Lead } from '../types';
@@ -61,7 +62,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
               value={formData.name}
               onChange={handleChange}
               placeholder="John Doe"
-              className="w-full bg-beige-200/50 border border-beige-400 rounded-md px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
+              className="w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
             />
           </div>
 
@@ -75,7 +76,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
                 value={formData.phone}
                 onChange={handleChange}
                 placeholder="(555) 123-4567"
-                className="w-full bg-beige-200/50 border border-beige-400 rounded-md px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
+                className="w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
               />
             </div>
             <div>
@@ -90,7 +91,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
                   value={formData.value}
                   onChange={handleChange}
                   placeholder="0.00"
-                  className="w-full bg-beige-200/50 border border-beige-400 rounded-md pl-8 pr-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
+                  className="w-full bg-white border border-gray-300 rounded-md pl-8 pr-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
                 />
                </div>
             </div>
@@ -104,7 +105,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
               value={formData.email}
               onChange={handleChange}
               placeholder="john@example.com"
-              className="w-full bg-beige-200/50 border border-beige-400 rounded-md px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
+              className="w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
             />
           </div>
 
@@ -117,7 +118,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
                 value={formData.city}
                 onChange={handleChange}
                 placeholder="San Francisco"
-                className="w-full bg-beige-200/50 border border-beige-400 rounded-md px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
+                className="w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
               />
             </div>
 
@@ -129,7 +130,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
                 value={formData.source}
                 onChange={handleChange}
                 placeholder="Website"
-                className="w-full bg-beige-200/50 border border-beige-400 rounded-md px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
+                className="w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange"
               />
             </div>
           </div>
@@ -141,7 +142,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
                 name="priority"
                 value={formData.priority}
                 onChange={handleChange}
-                className="w-full bg-beige-200/50 border border-beige-400 rounded-md px-3 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange appearance-none"
+                className="w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-orange/50 focus:border-brand-orange appearance-none"
               >
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>

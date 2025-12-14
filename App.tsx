@@ -11,14 +11,33 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check for existing session on load
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setIsAuthenticated(true);
-        setCurrentPage('dashboard');
+    const initializeAuth = async () => {
+      try {
+        // Check for existing session on load
+        const { data: { session }, error } = await supabase.auth.getSession();
+        
+        if (error) {
+          // Fix for "Invalid Refresh Token": Clear local storage and state if token is bad
+          console.warn('Invalid session detected, clearing auth state.', error.message);
+          await supabase.auth.signOut();
+          setIsAuthenticated(false);
+          return;
+        }
+
+        if (session) {
+          setIsAuthenticated(true);
+          setCurrentPage('dashboard');
+        }
+      } catch (err) {
+        console.error('Auth initialization error:', err);
+        await supabase.auth.signOut();
+        setIsAuthenticated(false);
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
-    });
+    };
+
+    initializeAuth();
 
     // Listen for auth state changes
     const {
@@ -29,12 +48,15 @@ function App() {
         setCurrentPage('dashboard');
       } else {
         setIsAuthenticated(false);
-        // Don't automatically force landing if we are just logging out explicitly
+        // Only redirect to landing if we were previously logged in or dashboard
+        if (currentPage === 'dashboard') {
+             setCurrentPage('landing');
+        }
       }
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [currentPage]);
 
   // Simple router logic
   const navigateTo = (page: 'landing' | 'login' | 'dashboard') => {
