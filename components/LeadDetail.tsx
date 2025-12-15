@@ -18,6 +18,14 @@ interface LeadDetailProps {
   teamOptions?: string[];
 }
 
+const PROJECT_STAGES = [
+    { id: 'S0-New', label: 'S0 New', index: 0 },
+    { id: 'S1-Procurement', label: 'S1 Appro', index: 1 },
+    { id: 'S2-Production', label: 'S2 Prod', index: 2 },
+    { id: 'S3-Installation', label: 'S3 Install', index: 3 },
+    { id: 'S4-Closed', label: 'S4 Closed', index: 4 }
+];
+
 export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, onDelete, teamOptions = [] }) => {
   const [localLead, setLocalLead] = useState<Lead>(lead);
   const [activeTab, setActiveTab] = useState<'resume' | 'preprod' | 'prod' | 'install' | 'docs'>('resume');
@@ -65,6 +73,11 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
   };
 
   // Handlers
+  const handleStageClick = (stageId: string) => {
+      // Allow manual override of stage
+      updateLocalAndParent({ ...localLead, status: stageId });
+  };
+
   const handleSaveTeam = async () => {
       setIsSavingTeam(true);
       try {
@@ -72,12 +85,25 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
           // Ensure we send null if string is empty
           const valueToSave = tempInstallTeam.trim() === '' ? null : tempInstallTeam;
 
-          const updatedLead = { ...localLead, installationTeam: valueToSave || undefined };
+          // Check if we should auto-advance status
+          let newStatus = localLead.status;
+          if (localLead.installationDate && valueToSave && !localLead.status.includes('S3') && !localLead.status.includes('S4')) {
+             newStatus = 'S3-Installation';
+          }
+
+          const updatedLead = { 
+              ...localLead, 
+              installationTeam: valueToSave || undefined,
+              status: newStatus
+          };
           
-          // 2. Database Update (Explicitly for this field to ensure it sticks)
+          // 2. Database Update
           const { error } = await supabase
               .from('leads')
-              .update({ installation_team: valueToSave })
+              .update({ 
+                  installation_team: valueToSave,
+                  status: newStatus 
+               })
               .eq('id', localLead.id);
           
           if (error) throw error;
@@ -218,35 +244,45 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
               <div className="lg:col-span-2 bg-[#fcfbf9] rounded-xl p-6 border border-beige-300">
                   <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2"><Calendar size={16}/> Project Milestones</h3>
                   
-                  <div className="relative pt-2">
+                  <div className="relative pt-2 pb-4">
                       <div className="absolute left-0 top-1/2 w-full h-1 bg-gray-200 -translate-y-1/2 z-0"></div>
                       <div className="relative z-10 flex justify-between">
-                          {['S0 New', 'S1 Appro', 'S2 Prod', 'S3 Install', 'S4 Closed'].map((step, idx) => {
-                              let isActive = false;
-                              if (localLead.status.includes('S' + idx)) isActive = true;
-                              const currentStageNum = parseInt(localLead.status.charAt(1) || '0');
-                              const stepNum = idx;
-                              const isCompleted = stepNum < currentStageNum;
+                          {PROJECT_STAGES.map((stage) => {
+                              // Determine current stage index based on lead status string
+                              // This assumes status format matches PROJECT_STAGES IDs
+                              const currentStageIndex = PROJECT_STAGES.findIndex(s => s.id === localLead.status);
+                              const isActive = localLead.status === stage.id;
+                              const isCompleted = currentStageIndex > stage.index;
                               
                               return (
-                                  <div key={step} className="flex flex-col items-center gap-2 bg-[#fcfbf9] px-2">
-                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 
-                                          ${isActive ? 'bg-brand-orange border-brand-orange text-white' : 
-                                            isCompleted ? 'bg-green-500 border-green-500 text-white' : 'bg-white border-gray-300 text-gray-400'}
+                                  <button 
+                                      key={stage.id} 
+                                      onClick={() => handleStageClick(stage.id)}
+                                      className="flex flex-col items-center gap-2 bg-[#fcfbf9] px-2 group cursor-pointer transition-transform hover:scale-105"
+                                  >
+                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all
+                                          ${isActive ? 'bg-brand-orange border-brand-orange text-white shadow-md scale-110' : 
+                                            isCompleted ? 'bg-green-500 border-green-500 text-white' : 'bg-white border-gray-300 text-gray-400 group-hover:border-brand-orange/50'}
                                       `}>
-                                          {isCompleted ? <Check size={14}/> : idx}
+                                          {isCompleted ? <Check size={14}/> : stage.index}
                                       </div>
-                                      <span className={`text-xs font-medium ${isActive ? 'text-brand-orange' : 'text-gray-500'}`}>{step}</span>
-                                  </div>
+                                      <span className={`text-xs font-medium transition-colors ${isActive ? 'text-brand-orange' : 'text-gray-500 group-hover:text-gray-700'}`}>{stage.label}</span>
+                                  </button>
                               );
                           })}
                       </div>
+                      <p className="text-center text-xs text-gray-400 mt-4 italic">Click a stage to manually update status</p>
                   </div>
 
                   <div className="mt-8 grid grid-cols-2 gap-4">
                       <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
                           <div className="text-xs text-blue-600 font-bold uppercase">Next Action</div>
-                          <div className="font-medium text-gray-800 mt-1">Schedule Measurement Visit</div>
+                          <div className="font-medium text-gray-800 mt-1">
+                              {localLead.status === 'S0-New' ? 'Schedule Measurement' : 
+                               localLead.status === 'S1-Procurement' ? 'Order Materials' :
+                               localLead.status === 'S2-Production' ? 'Monitor Production' :
+                               localLead.status === 'S3-Installation' ? 'Manage Installation' : 'Project Closed'}
+                          </div>
                       </div>
                       <div className="p-4 bg-orange-50 rounded-lg border border-orange-100">
                           <div className="text-xs text-orange-600 font-bold uppercase">Deadlines</div>
@@ -271,7 +307,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                        <div className="flex-1 bg-white p-4 rounded-lg border border-gray-200">
                            <h4 className="font-semibold text-gray-800">1. Initial Contact</h4>
                            <p className="text-sm text-gray-500 mt-1">
-                               Lead created on {new Date(localLead.createdAt).toLocaleDateString()}. Status: {localLead.status}
+                               Lead created on {new Date(localLead.createdAt).toLocaleDateString()}.
                            </p>
                        </div>
                   </div>
@@ -300,7 +336,7 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                        <div className="mt-1 bg-gray-100 text-gray-400 p-1.5 rounded-full"><div className="w-3.5 h-3.5 bg-gray-300 rounded-full"></div></div>
                        <div className="flex-1 bg-white p-4 rounded-lg border border-gray-200">
                            <h4 className="font-semibold text-gray-800">3. Quote & Validation</h4>
-                           <p className="text-sm text-gray-500 mt-1">Create a quote document in the Documents tab and update status to S1-Procurement once validated.</p>
+                           <p className="text-sm text-gray-500 mt-1">Create a quote document in the Documents tab.</p>
                        </div>
                   </div>
               </div>
@@ -407,6 +443,9 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                                 {isSavingTeam ? <Loader2 className="animate-spin" size={16}/> : (isTeamSaved ? 'Saved' : 'Save')}
                             </button>
                        </div>
+                       <p className="text-xs text-gray-400 mt-2 italic">
+                          Saving a team and date will automatically update project status to <strong>Installation</strong> if not already set.
+                       </p>
                    </div>
                </div>
           </div>

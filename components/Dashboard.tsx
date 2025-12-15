@@ -622,7 +622,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                       </div>
                       <div className="space-y-3">
                           {leads.filter(l => l.status === col.id).map(lead => (
-                                <LeadCard key={lead.id} lead={lead} onClick={(l) => { setSelectedLead(l); setCurrentView('pipeline'); }} />
+                                <LeadCard key={lead.id} lead={lead} onClick={(l) => { setSelectedLead(l); setCurrentView('pipeline'); }} onUpdate={handleUpdateLead} />
                             ))}
                       </div>
                   </div>
@@ -663,7 +663,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                           </div>
                           <div className="space-y-3">
                               {leads.filter(l => l.status === col.id).map(lead => (
-                                    <LeadCard key={lead.id} lead={lead} onClick={(l) => { setSelectedLead(l); setCurrentView('projects'); }} />
+                                    <LeadCard key={lead.id} lead={lead} onClick={(l) => { setSelectedLead(l); setCurrentView('projects'); }} onUpdate={handleUpdateLead} />
                                 ))}
                           </div>
                       </div>

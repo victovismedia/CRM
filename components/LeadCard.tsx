@@ -1,14 +1,16 @@
 
 import React from 'react';
 import { Lead } from '../types';
-import { MoreVertical, Phone, Mail, MapPin, DollarSign, Facebook, Clock, Calendar } from 'lucide-react';
+import { MoreVertical, Phone, MapPin, Calendar, Check } from 'lucide-react';
+import { supabase } from '../services/supabaseClient';
 
 interface LeadCardProps {
   lead: Lead;
   onClick?: (lead: Lead) => void;
+  onUpdate?: (updatedLead: Lead) => void;
 }
 
-export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
+export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick, onUpdate }) => {
   const getStatusColor = (status: string) => {
     switch(status) {
       // Old Statuses
@@ -17,7 +19,7 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
       case 'Qualified': return 'bg-brand-purple text-white';
       case 'Quoted': return 'bg-brand-cyan text-white';
       case 'Converted': return 'bg-brand-green text-white';
-      case 'Lost': return 'bg-brand-slate text-white';
+      case 'Lost': return 'bg-gray-500 text-white';
       case 'Disqualified': return 'bg-brand-red text-white';
       
       // New Project Stages
@@ -31,13 +33,31 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
     }
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch(priority) {
-      case 'High': return 'bg-red-600 text-white';
-      case 'Medium': return 'bg-blue-500 text-white';
-      case 'Low': return 'bg-gray-400 text-white';
-      default: return 'bg-gray-400 text-white';
+  const handleAttemptClick = async (e: React.MouseEvent, attemptNum: number) => {
+    e.stopPropagation(); // Prevent opening the detail view
+    
+    // Optimistic Update
+    const newAttempts = attemptNum;
+    let newStatus = lead.status;
+
+    // Automation: If moving from 0 to 1+ attempts, and status is New, move to Connected
+    if ((lead.callAttempts || 0) === 0 && newAttempts > 0 && lead.status === 'New') {
+        newStatus = 'Connected';
     }
+
+    const updatedLead = { 
+        ...lead, 
+        callAttempts: newAttempts,
+        status: newStatus 
+    };
+
+    if (onUpdate) onUpdate(updatedLead);
+
+    // DB Update
+    await supabase.from('leads').update({ 
+        call_attempts: newAttempts,
+        status: newStatus
+    }).eq('id', lead.id);
   };
 
   return (
@@ -85,29 +105,33 @@ export const LeadCard: React.FC<LeadCardProps> = ({ lead, onClick }) => {
         )}
       </div>
 
-      <div className="flex justify-between items-center pt-2 border-t border-gray-100">
+      <div className="flex justify-between items-end pt-2 border-t border-gray-100">
         <div className="flex flex-col">
-            <span className="text-xs text-gray-500 mb-0.5">Value</span>
-             <span className="text-sm font-semibold text-gray-800 flex items-center">
-                 {lead.value && lead.value > 0 ? (
-                     <>
-                        <span className="text-xs text-gray-400 mr-0.5">$</span>
-                        {lead.value.toLocaleString()}
-                     </>
-                 ) : (
-                     <span className="text-xs text-gray-400">-</span>
-                 )}
+            <span className="text-xs text-gray-500 mb-0.5">Source: {lead.source || 'Manual'}</span>
+            {/* Value (Optional, if you want it)
+             <span className="text-sm font-semibold text-gray-800">
+                 {lead.value && lead.value > 0 ? `$${lead.value.toLocaleString()}` : '-'}
              </span>
+            */}
         </div>
         
-        <div className="flex flex-col items-end">
-             {lead.source === 'Facebook Lead Ads' ? (
-                <div className="flex items-center gap-1 text-[10px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
-                    <Facebook size={10} className="fill-current" /> Facebook
-                </div>
-             ) : (
-                <span className="text-xs text-gray-500 mb-0.5">{lead.source}</span>
-             )}
+        {/* Phone Call Attempts Dots */}
+        <div className="flex items-center gap-1.5">
+            {[1, 2, 3, 4, 5].map((num) => {
+                const isCompleted = (lead.callAttempts || 0) >= num;
+                return (
+                    <button
+                        key={num}
+                        onClick={(e) => handleAttemptClick(e, num)}
+                        className={`w-4 h-4 rounded-full transition-all border
+                            ${isCompleted 
+                                ? 'bg-green-500 border-green-600 hover:bg-green-600' 
+                                : 'bg-gray-200 border-gray-300 hover:bg-gray-300'}
+                        `}
+                        title={`Set attempts to ${num}`}
+                    />
+                );
+            })}
         </div>
       </div>
     </div>

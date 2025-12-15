@@ -1,3 +1,4 @@
+
 import React, { useState, useRef } from 'react';
 import { 
   ArrowLeft, Edit2, Phone, MessageSquare, Mail, 
@@ -79,7 +80,8 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
         service: updatedLead.service,
         timeline: updatedLead.timeline,
         budget: updatedLead.budget,
-        address: updatedLead.address
+        address: updatedLead.address,
+        call_attempts: updatedLead.callAttempts // Added persistence for call attempts
       })
       .eq('id', updatedLead.id);
 
@@ -131,6 +133,26 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
       }
   };
 
+  const handleCallAttemptClick = (attemptNumber: number) => {
+      // Toggle logic: if clicking the current number, it stays same (or could toggle off, but standard is set to X)
+      // If clicking a lower number, it reduces.
+      
+      const newAttempts = attemptNumber;
+      let newStatus = localLead.status;
+
+      // Automation: If moving from 0 to 1+ attempts, and status is New, move to Connected
+      if ((localLead.callAttempts || 0) === 0 && newAttempts > 0 && localLead.status === 'New') {
+          newStatus = 'Connected';
+      }
+
+      const updated = { 
+          ...localLead, 
+          callAttempts: newAttempts,
+          status: newStatus
+      };
+      persistLead(updated);
+  };
+
   const handleDeleteLead = async () => {
       if (window.confirm('Are you sure you want to delete this lead PERMANENTLY?')) {
           await supabase.from('leads').delete().eq('id', localLead.id);
@@ -148,7 +170,7 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
       if (!editingField) return;
       const updated = { ...localLead, [editingField]: tempFieldValue };
       // Special case for location -> maps to 'location' in DB but UI calls it City sometimes
-      if (editingField === 'city') updated.location = tempFieldValue;
+      if (editingField === 'location') updated.location = tempFieldValue;
       
       persistLead(updated);
       setEditingField(null);
@@ -322,6 +344,35 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
           </a>
       </div>
 
+      {/* --- PHONE CALL ATTEMPTS TRACKER --- */}
+      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 mb-6 shadow-sm">
+          <h3 className="text-lg font-bold text-gray-800 mb-4">Phone Call Attempts</h3>
+          
+          <div className="flex flex-col items-center justify-center py-2">
+              <div className="flex items-center gap-3 mb-3">
+                  {[1, 2, 3, 4, 5].map((attemptNum) => {
+                      const isCompleted = (localLead.callAttempts || 0) >= attemptNum;
+                      return (
+                          <button 
+                            key={attemptNum}
+                            onClick={() => handleCallAttemptClick(attemptNum)}
+                            className={`w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center shadow-sm hover:scale-110
+                                ${isCompleted 
+                                    ? 'bg-green-500 border-green-600 text-white' 
+                                    : 'bg-yellow-400 border-yellow-500 text-yellow-800 opacity-80 hover:opacity-100'}
+                            `}
+                          >
+                              {isCompleted && <Check size={20} strokeWidth={3} />}
+                          </button>
+                      );
+                  })}
+              </div>
+              <p className="text-xs text-gray-500 font-medium">
+                  {localLead.callAttempts || 0} of 5 attempts completed
+              </p>
+          </div>
+      </div>
+
       {/* Next Follow-Up Section */}
       <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 mb-6 shadow-sm">
           <h3 className="text-lg font-bold text-gray-800 mb-4">Next Follow-Up</h3>
@@ -436,7 +487,7 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
                       { label: 'Phone', key: 'phone', val: localLead.phone },
                       { label: 'Email', key: 'email', val: localLead.email },
                       { label: 'City', key: 'location', val: localLead.location },
-                      { label: 'Source', key: 'source', val: localLead.source },
+                      { label: 'Source', key: 'source', val: localLead.source || 'Manual' },
                       { label: 'Service', key: 'service', val: localLead.service || 'Full Kitchen Renovation' },
                       { label: 'Timeline', key: 'timeline', val: localLead.timeline || '1-2 months' },
                       { label: 'Budget', key: 'budget', val: localLead.budget ? localLead.budget.toString() : 'No budget provided' },
