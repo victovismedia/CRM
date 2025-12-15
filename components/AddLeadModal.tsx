@@ -1,15 +1,16 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, DollarSign } from 'lucide-react';
-import { Lead } from '../types';
+import { Lead, LeadStatus } from '../types';
 
 interface AddLeadModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (lead: Omit<Lead, 'id' | 'rating' | 'lastContacted' | 'age' | 'createdAt'>) => void;
+  defaultStatus?: LeadStatus;
 }
 
-export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onAdd }) => {
+export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onAdd, defaultStatus = 'New' }) => {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -20,13 +21,20 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
     value: ''
   });
 
+  // Reset form when modal opens
+  useEffect(() => {
+    if (isOpen) {
+        setFormData({ name: '', phone: '', email: '', city: '', source: '', priority: 'Medium', value: '' });
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onAdd({
       name: formData.name,
-      status: 'New',
+      status: defaultStatus,
       priority: formData.priority as any,
       phone: formData.phone,
       email: formData.email,
@@ -34,7 +42,6 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
       source: formData.source || 'Manual',
       value: Number(formData.value) || 0
     });
-    setFormData({ name: '', phone: '', email: '', city: '', source: '', priority: 'Medium', value: '' });
     onClose();
   };
 
@@ -46,7 +53,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div className="bg-[#fcfbf9] rounded-xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
         <div className="flex justify-between items-center px-6 py-4 border-b border-beige-300">
-          <h2 className="text-xl font-semibold text-gray-800">Add New Lead</h2>
+          <h2 className="text-xl font-semibold text-gray-800">Add New {defaultStatus.startsWith('S') ? 'Project' : 'Lead'}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
             <X size={20} />
           </button>
@@ -166,7 +173,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
               type="submit"
               className="px-6 py-2 text-sm font-medium text-white bg-brand-orange rounded-md hover:bg-orange-700 transition-colors shadow-sm"
             >
-              Add Lead
+              Add {defaultStatus.startsWith('S') ? 'Project' : 'Lead'}
             </button>
           </div>
         </form>

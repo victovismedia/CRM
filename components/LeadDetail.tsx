@@ -4,7 +4,7 @@ import {
   ArrowLeft, Edit2, Phone, MessageSquare, Mail, 
   ChevronDown, ChevronUp, Plus, Trash2, Check,
   Calendar, Clock, Save, X, FileText, Copy, 
-  Hammer, Truck, Package, ClipboardList, CreditCard
+  Hammer, Truck, Package, ClipboardList, CreditCard, Loader2
 } from 'lucide-react';
 import { Lead, Note, Photo, ActivityItem, Material, DocumentItem } from '../types';
 import { supabase } from '../services/supabaseClient';
@@ -14,18 +14,29 @@ interface LeadDetailProps {
   onBack: () => void;
   onUpdate: (updatedLead: Lead) => void;
   onDelete: (id: string) => void;
+  // Dynamic Props
+  teamOptions?: string[];
 }
 
-export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, onDelete }) => {
+export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, onDelete, teamOptions = [] }) => {
   const [localLead, setLocalLead] = useState<Lead>(lead);
   const [activeTab, setActiveTab] = useState<'resume' | 'preprod' | 'prod' | 'install' | 'docs'>('resume');
   
+  // Installation Team Temp State
+  const [tempInstallTeam, setTempInstallTeam] = useState(lead.installationTeam || '');
+  const [isTeamSaved, setIsTeamSaved] = useState(true);
+  const [isSavingTeam, setIsSavingTeam] = useState(false);
+
   // New Document State
   const [newDocName, setNewDocName] = useState('');
   const [newDocType, setNewDocType] = useState('Contract');
   const [isAddingDoc, setIsAddingDoc] = useState(false);
 
-  useEffect(() => { setLocalLead(lead); }, [lead]);
+  useEffect(() => { 
+      setLocalLead(lead);
+      setTempInstallTeam(lead.installationTeam || '');
+      setIsTeamSaved(true);
+  }, [lead]);
 
   // General Edit State
   const [newMaterial, setNewMaterial] = useState<Partial<Material>>({ name: '', supplier: '', cost: 0, status: 'Pending' });
@@ -54,6 +65,36 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
   };
 
   // Handlers
+  const handleSaveTeam = async () => {
+      setIsSavingTeam(true);
+      try {
+          // 1. Prepare data
+          // Ensure we send null if string is empty
+          const valueToSave = tempInstallTeam.trim() === '' ? null : tempInstallTeam;
+
+          const updatedLead = { ...localLead, installationTeam: valueToSave || undefined };
+          
+          // 2. Database Update (Explicitly for this field to ensure it sticks)
+          const { error } = await supabase
+              .from('leads')
+              .update({ installation_team: valueToSave })
+              .eq('id', localLead.id);
+          
+          if (error) throw error;
+          
+          // 3. Update local state
+          setLocalLead(updatedLead);
+          onUpdate(updatedLead);
+          setIsTeamSaved(true);
+          
+      } catch (err: any) {
+          console.error("Error saving team:", err);
+          alert('Failed to save team assignment. Please check your connection.');
+      } finally {
+          setIsSavingTeam(false);
+      }
+  };
+
   const handleAddMaterial = () => {
      if (!newMaterial.name) return;
      const mat: Material = {
@@ -339,16 +380,33 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                    </div>
                    <div className="mb-6">
                        <label className="block text-xs font-bold text-gray-500 mb-1">Assigned Team</label>
-                       <select 
-                            value={localLead.installationTeam || ''}
-                            onChange={(e) => updateLocalAndParent({ ...localLead, installationTeam: e.target.value })}
-                            className="w-full bg-white border border-gray-300 rounded p-3 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-blue/30"
-                       >
-                           <option value="">Select Team...</option>
-                           <option value="Team A">Team A (Marc & Julien)</option>
-                           <option value="Team B">Team B (Sophie & Paul)</option>
-                           <option value="Subcontractor">Subcontractor</option>
-                       </select>
+                       <div className="flex gap-2">
+                            <select 
+                                    value={tempInstallTeam}
+                                    onChange={(e) => {
+                                        setTempInstallTeam(e.target.value);
+                                        setIsTeamSaved(false);
+                                    }}
+                                    className={`flex-1 bg-white border rounded p-3 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 transition-colors
+                                        ${isTeamSaved ? 'border-gray-300' : 'border-brand-orange'}
+                                    `}
+                            >
+                                <option value="">Select Team...</option>
+                                {teamOptions.map((team, i) => (
+                                    <option key={i} value={team}>{team}</option>
+                                ))}
+                                {teamOptions.length === 0 && <option value="" disabled>No teams created in Settings</option>}
+                            </select>
+                            <button 
+                                onClick={handleSaveTeam}
+                                disabled={isTeamSaved || isSavingTeam}
+                                className={`px-4 rounded font-bold text-sm transition-colors shadow-sm flex items-center justify-center min-w-[80px]
+                                    ${isTeamSaved ? 'bg-gray-200 text-gray-400 cursor-default' : 'bg-brand-orange text-white hover:bg-orange-700'}
+                                `}
+                            >
+                                {isSavingTeam ? <Loader2 className="animate-spin" size={16}/> : (isTeamSaved ? 'Saved' : 'Save')}
+                            </button>
+                       </div>
                    </div>
                </div>
           </div>
@@ -373,12 +431,12 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                               placeholder="Document Name (e.g. Final Quote)" 
                               value={newDocName}
                               onChange={e => setNewDocName(e.target.value)}
-                              className="border border-gray-300 p-2 rounded text-sm w-full"
+                              className="border border-gray-300 p-2 rounded text-sm w-full bg-white text-gray-900"
                            />
                            <select 
                               value={newDocType}
                               onChange={e => setNewDocType(e.target.value)}
-                              className="border border-gray-300 p-2 rounded text-sm w-full bg-white"
+                              className="border border-gray-300 p-2 rounded text-sm w-full bg-white text-gray-900"
                            >
                                <option>Contract</option>
                                <option>PDF</option>
