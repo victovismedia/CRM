@@ -1,6 +1,9 @@
+
 export function timeAgo(dateString: string | null | undefined): string {
   if (!dateString) return 'Never';
   const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'Never';
+  
   const now = new Date();
   const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
@@ -20,6 +23,8 @@ export function timeAgo(dateString: string | null | undefined): string {
 export function formatAge(dateString: string | null | undefined): string {
   if (!dateString) return 'New';
   const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'New';
+  
   const now = new Date();
   const diffTime = Math.abs(now.getTime() - date.getTime());
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 

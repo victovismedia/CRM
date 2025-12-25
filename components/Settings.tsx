@@ -1,8 +1,10 @@
 
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Save, CheckCircle2, AlertCircle, Loader2, Database, Layout, Users, Plus, Trash2, X, ChevronRight, Check } from 'lucide-react';
+import { ArrowLeft, Save, CheckCircle2, AlertCircle, Loader2, Database, Layout, Users, Plus, Trash2, X, ChevronRight, Check, Hammer, List, Settings as SettingsIcon } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
-import { PipelineStageConfig, ProjectPipeline, TeamMember, UserProfile } from '../types';
+import { PipelineStageConfig, ProjectPipeline, TeamMember, UserProfile, ProjectCatalogItem } from '../types';
+import { translations, Language } from '../translations';
+import { ConfirmModal } from './ConfirmModal';
 
 interface SettingsProps {
   onBack: () => void;
@@ -10,7 +12,7 @@ interface SettingsProps {
 }
 
 // Default Constants
-const DEFAULT_SALES_PIPELINE: PipelineStageConfig[] = [
+const DEFAULT_SALES_STAGES: PipelineStageConfig[] = [
   {id: 'New', label: 'New', color: 'bg-brand-blue'},
   {id: 'Connected', label: 'Connected', color: 'bg-brand-yellow'},
   {id: 'Qualified', label: 'Qualified', color: 'bg-brand-purple'},
@@ -20,18 +22,12 @@ const DEFAULT_SALES_PIPELINE: PipelineStageConfig[] = [
   {id: 'Disqualified', label: 'Disqualified', color: 'bg-brand-red'}
 ];
 
-const DEFAULT_PROJECT_PIPELINES: ProjectPipeline[] = [
-    {
-        id: 'default',
-        name: 'Standard Projects',
-        stages: [
-          {id: 'S0-New', label: 'S0 New', color: 'bg-gray-500'},
-          {id: 'S1-Procurement', label: 'S1 Appro', color: 'bg-yellow-600'},
-          {id: 'S2-Production', label: 'S2 Prod', color: 'bg-blue-600'},
-          {id: 'S3-Installation', label: 'S3 Install', color: 'bg-purple-600'},
-          {id: 'S4-Closed', label: 'S4 Closed', color: 'bg-green-600'}
-        ]
-    }
+const DEFAULT_CATALOG_STAGES: PipelineStageConfig[] = [
+    {id: 'S0 New', label: 'S0 New', color: 'bg-brand-blue'},
+    {id: 'S1 Appro', label: 'S1 Appro', color: 'bg-brand-yellow'},
+    {id: 'S2 Prod', label: 'S2 Prod', color: 'bg-brand-blue'},
+    {id: 'S3 Install', label: 'S3 Install', color: 'bg-brand-purple'},
+    {id: 'S4 Closed', label: 'S4 Closed', color: 'bg-brand-green'}
 ];
 
 const AVAILABLE_COLORS = [
@@ -53,38 +49,52 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   
-  // Initialize tab based on permission (Strict Enforcement)
-  const [activeTab, setActiveTab] = useState<'general' | 'pipeline' | 'team'>(isAdmin ? 'general' : 'pipeline');
+  // Multi-language UI State
+  const [currentLang, setCurrentLang] = useState<Language>(() => (localStorage.getItem('crm_language') as Language) || 'fr');
+  const t = translations[currentLang];
+
+  // Tabs
+  const [activeTab, setActiveTab] = useState<'general' | 'pipeline' | 'catalog' | 'team'>(isAdmin ? 'general' : 'pipeline');
 
   // Form State
-  const [settingsId, setSettingsId] = useState<string | null>(null); // For local settings
-  const [globalSettingsId, setGlobalSettingsId] = useState<string | null>(null); // For branding
-
+  const [globalSettingsId, setGlobalSettingsId] = useState<string | null>(null);
   const [crmTitle, setCrmTitle] = useState('CRM DecoPro');
   const [crmSubtitle, setCrmSubtitle] = useState('Cabinetry & Renovation');
+  const [selectedLang, setSelectedLang] = useState<Language>(currentLang);
   
-  const [salesPipeline, setSalesPipeline] = useState<PipelineStageConfig[]>(DEFAULT_SALES_PIPELINE);
-  const [projectPipelines, setProjectPipelines] = useState<ProjectPipeline[]>(DEFAULT_PROJECT_PIPELINES);
-  const [activePipelineId, setActivePipelineId] = useState<string>('');
+  const [salesPipelines, setSalesPipelines] = useState<ProjectPipeline[]>([]);
+  const [activePipelineId, setActivePipelineId] = useState<string | null>(null);
+
+  const [projectCatalog, setProjectCatalog] = useState<ProjectCatalogItem[]>([]);
+  const [activeCatalogItemId, setActiveCatalogItemId] = useState<string | null>(null);
 
   const [teams, setTeams] = useState<TeamMember[]>([]);
   const [availableUsers, setAvailableUsers] = useState<UserProfile[]>([]);
 
+  // Deletion Modal State
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {}
+  });
+
   // Editing States
   const [isAddingTeam, setIsAddingTeam] = useState(false);
-  const [editingTeam, setEditingTeam] = useState<TeamMember | null>(null);
   const [newTeamName, setNewTeamName] = useState('');
+
+  const [isAddingCatalogItem, setIsAddingCatalogItem] = useState(false);
+  const [newCatalogName, setNewCatalogName] = useState('');
 
   const [isAddingPipeline, setIsAddingPipeline] = useState(false);
   const [newPipelineName, setNewPipelineName] = useState('');
 
   useEffect(() => {
-    // Check localStorage first for immediate display
-    const cachedTitle = localStorage.getItem('crm_title');
-    const cachedSubtitle = localStorage.getItem('crm_subtitle');
-    if (cachedTitle) setCrmTitle(cachedTitle);
-    if (cachedSubtitle) setCrmSubtitle(cachedSubtitle);
-
     fetchData();
   }, []);
   
@@ -92,53 +102,69 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
 
-    // 1. Fetch Users (Profiles) - needed for team assignment
     try {
-        const { data: profiles, error: profileError } = await supabase.from('profiles').select('*');
-        if (profileError) console.error('Error fetching profiles:', profileError);
+        const { data: profiles } = await supabase.from('profiles').select('*');
         if (profiles) setAvailableUsers(profiles);
-    } catch (e) {
-        console.error('Profile fetch exception:', e);
-    }
+    } catch (e) { console.error(e); }
 
-    // 2. Fetch GLOBAL Branding (Only necessary to display if Admin)
     try {
          const { data: globalData } = await supabase.from('global_settings').select('*').limit(1).single();
          if (globalData) {
             setGlobalSettingsId(globalData.id);
             if (globalData.crm_title) setCrmTitle(globalData.crm_title);
             if (globalData.crm_subtitle) setCrmSubtitle(globalData.crm_subtitle);
+            if (globalData.language) {
+              setSelectedLang(globalData.language);
+              setCurrentLang(globalData.language);
+              localStorage.setItem('crm_language', globalData.language);
+            }
          }
-    } catch (e) { console.error("Global settings error", e); }
+    } catch (e) { console.error(e); }
 
-    // 3. Fetch LOCAL User Settings (Everyone has this)
     if (user) {
         try {
-            const { data, error } = await supabase
+            const { data } = await supabase
                 .from('app_settings')
                 .select('*')
                 .eq('user_id', user.id)
                 .maybeSingle();
             
             if (data) {
-               setSettingsId(data.id);
-               if (data.pipeline_config) setSalesPipeline(data.pipeline_config);
-               
                if (data.project_pipelines && Array.isArray(data.project_pipelines) && data.project_pipelines.length > 0) {
-                   setProjectPipelines(data.project_pipelines);
+                   setSalesPipelines(data.project_pipelines);
                    setActivePipelineId(data.project_pipelines[0].id);
                } else {
-                   setProjectPipelines(DEFAULT_PROJECT_PIPELINES);
-                   setActivePipelineId(DEFAULT_PROJECT_PIPELINES[0].id);
+                   const defaultSales: ProjectPipeline = { id: 'standard_sales', name: 'Main Sales', stages: DEFAULT_SALES_STAGES };
+                   setSalesPipelines([defaultSales]);
+                   setActivePipelineId(defaultSales.id);
                }
 
-               if (data.team_members) setTeams(data.team_members);
+               let catalog = Array.isArray(data.project_catalog) ? data.project_catalog : [];
+               if (catalog.length === 0) {
+                   catalog = [{
+                       id: 'default_workflow',
+                       name: 'Standard Projects',
+                       stages: [...DEFAULT_CATALOG_STAGES]
+                   }];
+               }
+               setProjectCatalog(catalog);
+               if (catalog.length > 0) setActiveCatalogItemId(catalog[0].id);
+
+               if (data.team_members) setTeams(Array.isArray(data.team_members) ? data.team_members : []);
             } else {
-                setActivePipelineId(DEFAULT_PROJECT_PIPELINES[0].id);
+               const defaultSales: ProjectPipeline = { id: 'standard_sales', name: 'Main Sales', stages: DEFAULT_SALES_STAGES };
+               setSalesPipelines([defaultSales]);
+               setActivePipelineId(defaultSales.id);
+
+               const defaultCatalog: ProjectCatalogItem[] = [{
+                   id: 'default_workflow',
+                   name: 'Standard Projects',
+                   stages: [...DEFAULT_CATALOG_STAGES]
+               }];
+               setProjectCatalog(defaultCatalog);
+               setActiveCatalogItemId(defaultCatalog[0].id);
             }
-        } catch (e) {
-            console.error('User Settings fetch exception:', e);
-        }
+        } catch (e) { console.error(e); }
     }
     setLoading(false);
   };
@@ -149,486 +175,281 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
       const { data: { user } } = await supabase.auth.getUser();
 
       try {
-          // A. Save Global Branding (Admin Only)
           if (isAdmin) {
-              const globalPayload = {
-                  crm_title: crmTitle,
-                  crm_subtitle: crmSubtitle,
-                  updated_at: new Date().toISOString()
+              const globalPayload = { 
+                crm_title: crmTitle, 
+                crm_subtitle: crmSubtitle, 
+                language: selectedLang,
+                updated_at: new Date().toISOString() 
               };
-              
               if (globalSettingsId) {
                   await supabase.from('global_settings').update(globalPayload).eq('id', globalSettingsId);
               } else {
-                  // Fallback create
                   await supabase.from('global_settings').insert([globalPayload]);
               }
-              
-              // Immediate local update
               localStorage.setItem('crm_title', crmTitle);
               localStorage.setItem('crm_subtitle', crmSubtitle);
+              localStorage.setItem('crm_language', selectedLang); // Crucial for refresh persistence
+              setCurrentLang(selectedLang);
           }
 
-          // B. Save User Local Settings (Pipelines/Teams)
           if (user) {
                const localPayload = {
                   user_id: user.id,
-                  pipeline_config: salesPipeline,
-                  project_pipelines: projectPipelines,
+                  project_pipelines: salesPipelines,
+                  project_catalog: projectCatalog,
                   team_members: teams,
                   updated_at: new Date().toISOString()
               };
-              
-              const upsertPayload = settingsId ? { ...localPayload, id: settingsId } : localPayload;
-              const { data, error } = await supabase.from('app_settings').upsert(upsertPayload).select().single();
-              
+              const { error } = await supabase.from('app_settings').upsert(localPayload, { onConflict: 'user_id' });
               if (error) throw error;
-              if (data) setSettingsId(data.id);
           }
-
-          setMessage({ type: 'success', text: 'Settings saved successfully!' });
+          
+          setMessage({ 
+            type: 'success', 
+            text: currentLang === 'fr' ? 'Paramètres enregistrés avec succès !' : 'Settings saved successfully!' 
+          });
+          
+          setTimeout(() => setMessage(null), 4000);
       } catch (err: any) {
-          console.error('Save error:', err);
-          setMessage({ type: 'error', text: 'Failed to save: ' + err.message });
+          console.error("Save error:", err);
+          setMessage({ 
+            type: 'error', 
+            text: currentLang === 'fr' ? 'Échec de l\'enregistrement : ' + err.message : 'Failed to save: ' + err.message 
+          });
       } finally {
           setSaving(false);
       }
   };
 
-  // --- Pipeline Handlers ---
+  const openDeleteConfirm = (title: string, message: string, onConfirm: () => void) => {
+    setConfirmModal({
+        isOpen: true,
+        title,
+        message,
+        onConfirm
+    });
+  };
+
   const handleAddPipeline = () => {
-      if (!newPipelineName.trim()) return;
-      const newPipeline: ProjectPipeline = {
+      if(!newPipelineName.trim()) return;
+      const newItem: ProjectPipeline = {
           id: `pipe_${Date.now()}`,
           name: newPipelineName,
-          stages: [
-             {id: `S0-${Date.now()}`, label: 'New', color: 'bg-gray-500'},
-             {id: `S1-${Date.now()}`, label: 'In Progress', color: 'bg-blue-600'},
-             {id: `S2-${Date.now()}`, label: 'Done', color: 'bg-green-600'}
-          ]
+          stages: [...DEFAULT_SALES_STAGES]
       };
-      setProjectPipelines(prev => [...prev, newPipeline]);
-      setActivePipelineId(newPipeline.id);
+      setSalesPipelines(prev => [...(prev || []), newItem]);
+      setActivePipelineId(newItem.id);
       setNewPipelineName('');
       setIsAddingPipeline(false);
   };
 
-  const handleDeletePipeline = (pid: string) => {
-      if (projectPipelines.length <= 1) return alert("You must have at least one project pipeline.");
-      if (confirm("Delete this pipeline?")) {
-          setProjectPipelines(prev => {
-              const filtered = prev.filter(p => p.id !== pid);
-              // If we deleted the active one, switch to the first available
-              if (activePipelineId === pid && filtered.length > 0) {
-                  setActivePipelineId(filtered[0].id);
-              }
-              return filtered;
-          });
+  const updateStageLabel = (isCatalog: boolean, itemId: string, stageId: string, val: string) => {
+      if (isCatalog) {
+          setProjectCatalog(prev => (prev || []).map(item => item.id === itemId ? { ...item, stages: (item.stages || []).map(s => s.id === stageId ? { ...s, label: val } : s) } : item));
+      } else {
+          setSalesPipelines(prev => (prev || []).map(item => item.id === itemId ? { ...item, stages: (item.stages || []).map(s => s.id === stageId ? { ...s, label: val } : s) } : item));
       }
   };
 
-  const activePipeline = projectPipelines.find(p => p.id === activePipelineId);
-
-  const updateStageLabel = (pid: string, stageId: string, val: string) => {
-      setProjectPipelines(prev => prev.map(p => {
-          if (p.id !== pid) return p;
-          return {
-              ...p,
-              stages: p.stages.map(s => s.id === stageId ? { ...s, label: val } : s)
-          };
-      }));
-  };
-
-  const updateStageColor = (pid: string, stageId: string, colorClass: string) => {
-      setProjectPipelines(prev => prev.map(p => {
-          if (p.id !== pid) return p;
-          return {
-              ...p,
-              stages: p.stages.map(s => s.id === stageId ? { ...s, color: colorClass } : s)
-          };
-      }));
-  };
-
-  const addStageToPipeline = (pid: string) => {
-      setProjectPipelines(prev => prev.map(p => {
-          if (p.id !== pid) return p;
-          // Create unique ID
-          const newId = `Stage-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-          return {
-              ...p,
-              stages: [...p.stages, { id: newId, label: 'New Stage', color: 'bg-gray-500' }]
-          };
-      }));
-  };
-  
-  const removeStageFromPipeline = (pid: string, stageId: string) => {
-      if(confirm("Are you sure you want to remove this stage?")) {
-          setProjectPipelines(prevPipelines => {
-              return prevPipelines.map(p => {
-                  if (p.id !== pid) return p;
-                  return {
-                      ...p,
-                      stages: p.stages.filter(s => s.id !== stageId)
-                  };
-              });
-          });
+  const updateStageColor = (isCatalog: boolean, itemId: string, stageId: string, color: string) => {
+      if (isCatalog) {
+          setProjectCatalog(prev => (prev || []).map(item => item.id === itemId ? { ...item, stages: (item.stages || []).map(s => s.id === stageId ? { ...s, color } : s) } : item));
+      } else {
+          setSalesPipelines(prev => (prev || []).map(item => item.id === itemId ? { ...item, stages: (item.stages || []).map(s => s.id === stageId ? { ...s, color } : s) } : item));
       }
   };
 
-  // --- Team Handlers ---
   const handleCreateTeam = () => {
       if(!newTeamName.trim()) return;
-      const newTeam: TeamMember = {
-          id: `team_${Date.now()}`,
-          name: newTeamName,
-          memberIds: []
-      };
-      setTeams(prev => [...prev, newTeam]);
-      setEditingTeam(newTeam);
-      setNewTeamName('');
+      const newTeam: TeamMember = { id: `team_${Date.now()}`, name: newTeamName, memberIds: [] };
+      setTeams(prev => [...(prev || []), newTeam]);
       setIsAddingTeam(false);
+      setNewTeamName('');
   };
 
   const toggleMemberInTeam = (teamId: string, userId: string) => {
-      setTeams(prevTeams => {
-          const updatedTeams = prevTeams.map(t => {
-              if (t.id !== teamId) return t;
-              const hasUser = t.memberIds.includes(userId);
-              return {
-                  ...t,
-                  memberIds: hasUser ? t.memberIds.filter(id => id !== userId) : [...t.memberIds, userId]
-              };
-          });
-          
-          if (editingTeam && editingTeam.id === teamId) {
-             const updatedCurrentTeam = updatedTeams.find(t => t.id === teamId);
-             if (updatedCurrentTeam) setEditingTeam(updatedCurrentTeam);
-          }
-          
-          return updatedTeams;
-      });
+      setTeams(prev => (prev || []).map(t => t.id === teamId ? { ...t, memberIds: (t.memberIds || []).includes(userId) ? t.memberIds.filter(id => id !== userId) : [...(t.memberIds || []), userId] } : t));
   };
 
-  const handleDeleteTeam = (tid: string) => {
-      if(confirm("Delete this team?")) {
-          setTeams(prevTeams => prevTeams.filter(t => t.id !== tid));
-          if (editingTeam?.id === tid) setEditingTeam(null);
-      }
-  };
+  const activeCatalogItem = (projectCatalog || []).find(item => item.id === activeCatalogItemId);
+  const activeSalesPipeline = (salesPipelines || []).find(p => p.id === activePipelineId);
 
   return (
     <div className="max-w-6xl mx-auto p-4 lg:p-8 animate-in fade-in duration-300 pb-32">
       <div className="flex items-center gap-2 mb-8">
         <button onClick={onBack} className="flex items-center text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
           <ArrowLeft size={16} className="mr-1" />
-          Back to Dashboard
-        </button>
-      </div>
-
-      <div className="flex justify-between items-center mb-8">
-        <div>
-           {/* Dynamic Title based on Role */}
-           <h1 className="text-3xl font-bold text-gray-800">{isAdmin ? 'System Settings' : 'My Configuration'}</h1>
-           <p className="text-gray-500 mt-1">Configure {isAdmin ? 'global branding and' : 'your personal'} pipelines and teams.</p>
-        </div>
-        <button 
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="bg-brand-orange text-white px-6 py-2 rounded-lg font-bold shadow-sm hover:bg-orange-700 transition-colors flex items-center gap-2"
-        >
-            {saving ? <Loader2 className="animate-spin" size={18}/> : <Save size={18}/>}
-            Save Changes
+          {t.back_to_leads}
         </button>
       </div>
 
       {message && (
-        <div className={`p-4 rounded-lg border mb-6 flex items-center gap-2 ${message.type === 'success' ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
-          {message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-          {message.text}
-        </div>
+          <div className={`mb-6 p-4 rounded-xl flex items-center justify-between animate-in slide-in-from-top-4 border ${message.type === 'success' ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200'}`}>
+              <div className="flex items-center gap-3">
+                  {message.type === 'success' ? <CheckCircle2 size={20} className="text-green-500" /> : <AlertCircle size={20} className="text-red-500" />}
+                  <span className="font-bold">{message.text}</span>
+              </div>
+              <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+                  <X size={16} />
+              </button>
+          </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex border-b border-beige-300 mb-8 overflow-x-auto">
-          {/* STRICT CHECK: Only render General tab if Admin */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+        <div>
+           <h1 className="text-3xl font-bold text-gray-800">{isAdmin ? t.system_settings : t.my_config}</h1>
+           <p className="text-gray-500 mt-1">{isAdmin ? t.settings_desc_admin : t.settings_desc_user}</p>
+        </div>
+        <button 
+            type="button" 
+            onClick={handleSave} 
+            disabled={saving} 
+            className={`px-8 py-3 rounded-xl font-bold shadow-lg transition-all flex items-center gap-2 ${saving ? 'bg-gray-400 cursor-not-allowed' : 'bg-brand-orange text-white shadow-orange-500/20 hover:bg-orange-700'}`}
+        >
+            {saving ? <Loader2 className="animate-spin" size={18}/> : <Save size={18}/>}
+            {saving ? (currentLang === 'fr' ? 'Enregistrement...' : 'Saving...') : t.save_changes}
+        </button>
+      </div>
+
+      <div className="flex border-b border-beige-300 mb-8 overflow-x-auto gap-2">
           {isAdmin && (
-              <button 
-                onClick={() => setActiveTab('general')}
-                className={`px-6 py-3 font-medium text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'general' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-500 hover:text-gray-800'}`}
-              >
-                  <Database size={16}/> General
+              <button onClick={() => setActiveTab('general')} className={`px-6 py-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'general' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-400 hover:text-gray-800'}`}>
+                  <Database size={16}/> {t.general}
               </button>
           )}
-          <button 
-            onClick={() => setActiveTab('pipeline')}
-            className={`px-6 py-3 font-medium text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'pipeline' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-500 hover:text-gray-800'}`}
-          >
-              <Layout size={16}/> Project Pipelines
+          <button onClick={() => setActiveTab('pipeline')} className={`px-6 py-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'pipeline' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-400 hover:text-gray-800'}`}>
+              <Layout size={16}/> {t.sales_pipeline}
           </button>
-          <button 
-            onClick={() => setActiveTab('team')}
-            className={`px-6 py-3 font-medium text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'team' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-500 hover:text-gray-800'}`}
-          >
-              <Users size={16}/> Team & Partners
+          <button onClick={() => setActiveTab('catalog')} className={`px-6 py-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'catalog' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-400 hover:text-gray-800'}`}>
+              <Hammer size={16}/> {t.project_catalog}
+          </button>
+          <button onClick={() => setActiveTab('team')} className={`px-6 py-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'team' ? 'border-brand-orange text-brand-orange' : 'border-transparent text-gray-400 hover:text-gray-800'}`}>
+              <Users size={16}/> {t.team_partners}
           </button>
       </div>
 
-      {/* --- GENERAL SETTINGS (ADMIN ONLY) --- */}
-      {/* Strict Condition: activeTab is general AND isAdmin is true */}
-      {activeTab === 'general' && isAdmin && (
-          <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 shadow-sm space-y-6">
-               <div>
-                  <h3 className="text-lg font-bold text-gray-800 mb-4">Branding</h3>
-                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-sm text-yellow-800 mb-4">
-                      Note: Changes here affect the branding for <strong>all</strong> users.
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                          <label className="block text-sm font-semibold text-gray-700 mb-2">CRM Title</label>
-                          <input 
-                              value={crmTitle}
-                              onChange={(e) => setCrmTitle(e.target.value)}
-                              className="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900 focus:outline-none focus:border-brand-orange"
-                          />
-                      </div>
-                      <div>
-                          <label className="block text-sm font-semibold text-gray-700 mb-2">Subtitle</label>
-                          <input 
-                              value={crmSubtitle}
-                              onChange={(e) => setCrmSubtitle(e.target.value)}
-                              className="w-full bg-white border border-gray-300 rounded px-3 py-2 text-gray-900 focus:outline-none focus:border-brand-orange"
-                          />
-                      </div>
-                  </div>
-               </div>
-          </div>
-      )}
+      <div className="relative">
+          {loading && (
+              <div className="absolute inset-0 z-10 bg-white/50 backdrop-blur-sm flex items-center justify-center rounded-xl">
+                  <Loader2 size={32} className="animate-spin text-brand-orange" />
+              </div>
+          )}
 
-      {/* --- PIPELINE SETTINGS --- */}
-      {activeTab === 'pipeline' && (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 animate-in fade-in">
-              {/* Sidebar List of Pipelines */}
-              <div className="lg:col-span-1 space-y-4">
-                  <div className="bg-white rounded-xl border border-beige-300 p-4 shadow-sm h-full">
-                      <div className="flex justify-between items-center mb-4">
-                          <h3 className="font-bold text-gray-800">My Pipelines</h3>
-                          <button onClick={() => setIsAddingPipeline(true)} className="text-brand-orange hover:bg-orange-50 p-1 rounded"><Plus size={18}/></button>
-                      </div>
-                      
-                      {isAddingPipeline && (
-                          <div className="mb-3 flex gap-1">
-                              <input 
-                                autoFocus
-                                value={newPipelineName}
-                                onChange={e => setNewPipelineName(e.target.value)}
-                                placeholder="Name..."
-                                className="w-full text-sm border p-1 rounded"
-                              />
-                              <button onClick={handleAddPipeline} className="bg-brand-orange text-white px-2 rounded text-xs">OK</button>
-                              <button onClick={() => setIsAddingPipeline(false)} className="text-gray-500 px-1"><X size={14}/></button>
-                          </div>
-                      )}
+          {activeTab === 'general' && (
+              <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm space-y-8 animate-in fade-in">
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2"><CheckCircle2 className="text-brand-orange" size={20}/> {t.global_branding}</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">{t.crm_title}</label>
+                          <input value={crmTitle} onChange={e => setCrmTitle(e.target.value)} className="w-full p-4 rounded-xl border border-beige-300 bg-white text-gray-800 focus:outline-none focus:ring-4 focus:ring-brand-orange/10 font-bold transition-all" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">{t.crm_subtitle}</label>
+                          <input value={crmSubtitle} onChange={e => setCrmSubtitle(e.target.value)} className="w-full p-4 rounded-xl border border-beige-300 bg-white text-gray-800 focus:outline-none focus:ring-4 focus:ring-brand-orange/10 font-bold transition-all" />
+                        </div>
+                    </div>
+                  </div>
 
-                      <div className="space-y-1">
-                          {projectPipelines.map(p => (
-                              <button
-                                  key={p.id}
-                                  onClick={() => setActivePipelineId(p.id)}
-                                  className={`w-full text-left px-3 py-2 rounded text-sm font-medium flex justify-between items-center transition-colors
-                                      ${activePipelineId === p.id ? 'bg-brand-orange text-white' : 'hover:bg-gray-100 text-gray-700'}
-                                  `}
-                              >
-                                  {p.name}
-                                  {activePipelineId === p.id && <ChevronRight size={14}/>}
-                              </button>
-                          ))}
-                      </div>
+                  <div className="pt-6 border-t border-beige-200">
+                    <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2"><SettingsIcon className="text-brand-blue" size={20}/> Regional Settings</h3>
+                    <div className="max-w-xs">
+                        <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">{t.system_language}</label>
+                        <select 
+                          value={selectedLang} 
+                          onChange={e => setSelectedLang(e.target.value as Language)}
+                          className="w-full p-4 rounded-xl border border-beige-300 bg-white text-gray-800 focus:outline-none focus:ring-4 focus:ring-brand-orange/10 font-bold transition-all appearance-none"
+                        >
+                          <option value="en">English</option>
+                          <option value="fr">Français</option>
+                        </select>
+                    </div>
                   </div>
               </div>
+          )}
 
-              {/* Editor for Selected Pipeline */}
-              <div className="lg:col-span-3">
-                  {activePipeline && (
-                      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 shadow-sm">
-                          <div className="flex justify-between items-center mb-6 pb-4 border-b border-gray-200">
-                                <div>
-                                    <label className="text-xs text-gray-500 font-bold uppercase tracking-wider">Editing Pipeline</label>
-                                    <h2 className="text-2xl font-bold text-gray-800">{activePipeline.name}</h2>
-                                </div>
-                                <button onClick={() => handleDeletePipeline(activePipeline.id)} className="text-red-500 hover:bg-red-50 px-3 py-1.5 rounded text-sm font-medium flex items-center gap-2">
-                                    <Trash2 size={16}/> Delete Pipeline
-                                </button>
-                          </div>
-
-                          <div className="space-y-4">
-                              <div className="flex justify-between items-center">
-                                  <h3 className="font-bold text-gray-700">Stages Configuration</h3>
-                                  <button onClick={() => addStageToPipeline(activePipeline.id)} className="text-brand-orange text-sm font-medium flex items-center gap-1 hover:underline">
-                                      <Plus size={14}/> Add New Stage
-                                  </button>
-                              </div>
-
-                              <div className="space-y-3">
-                                  {activePipeline.stages.map((stage, idx) => (
-                                      <div key={stage.id} className="flex flex-col md:flex-row items-center gap-4 bg-white p-4 rounded-lg border border-gray-200 shadow-sm hover:border-brand-orange/30">
-                                          {/* Index */}
-                                          <div className="flex items-center gap-2 md:w-8 shrink-0">
-                                              <span className="bg-gray-100 text-gray-500 text-xs font-mono w-6 h-6 flex items-center justify-center rounded-full">
-                                                  {idx + 1}
-                                              </span>
-                                          </div>
-                                          
-                                          {/* Label Input */}
-                                          <div className="flex-1 w-full min-w-[120px]">
-                                              <label className="block text-[10px] uppercase font-bold text-gray-400 mb-1">Stage Name</label>
-                                              <input 
-                                                  value={stage.label}
-                                                  onChange={(e) => updateStageLabel(activePipeline.id, stage.id, e.target.value)}
-                                                  className="w-full bg-transparent border-b border-gray-200 focus:border-brand-orange text-sm font-bold text-gray-800 pb-1 focus:outline-none"
-                                                  placeholder="e.g. Production"
-                                              />
-                                          </div>
-                                          
-                                          {/* Color Picker */}
-                                          <div className="w-full md:w-auto shrink-0">
-                                              <label className="block text-[10px] uppercase font-bold text-gray-400 mb-1">Color</label>
-                                              <div className="flex gap-1.5 flex-wrap w-32">
-                                                  {AVAILABLE_COLORS.map(c => (
-                                                      <button
-                                                          key={c.name}
-                                                          title={c.name}
-                                                          type="button"
-                                                          onClick={() => updateStageColor(activePipeline.id, stage.id, c.value)}
-                                                          className={`w-5 h-5 rounded-full transition-all border-2 
-                                                              ${c.value} 
-                                                              ${stage.color === c.value ? 'border-gray-600 scale-110 shadow-sm' : 'border-transparent opacity-70 hover:opacity-100'}
-                                                          `}
-                                                      ></button>
-                                                  ))}
-                                              </div>
-                                          </div>
-
-                                          {/* Delete Button - Made Explicit and Clear */}
-                                          <div className="w-full md:w-auto flex justify-end md:block shrink-0">
-                                              <label className="block text-[10px] uppercase font-bold text-transparent mb-1 md:block hidden">.</label>
-                                              <button 
-                                                  type="button"
-                                                  onClick={() => removeStageFromPipeline(activePipeline.id, stage.id)}
-                                                  className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-2 rounded-lg transition-colors flex items-center gap-2 text-xs font-bold border border-red-100 hover:border-red-600"
-                                                  title="Delete Stage"
-                                              >
-                                                  <Trash2 size={14}/> Remove
-                                              </button>
-                                          </div>
-                                      </div>
-                                  ))}
-                              </div>
+          {activeTab === 'pipeline' && (
+              <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 animate-in fade-in">
+                  <div className="lg:col-span-1 space-y-4">
+                      <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-4 shadow-sm h-full">
+                          <div className="flex justify-between items-center mb-4 px-2"><h3 className="font-bold text-gray-800 text-sm uppercase tracking-widest">{t.my_pipelines}</h3><button onClick={() => setIsAddingPipeline(true)} className="text-brand-orange hover:bg-orange-50 p-1.5 rounded-lg transition-colors"><Plus size={20}/></button></div>
+                          {isAddingPipeline && (
+                              <div className="mb-4 bg-white p-3 rounded-xl border border-brand-orange/20 space-y-3 shadow-sm"><input autoFocus value={newPipelineName} onChange={e => setNewPipelineName(e.target.value)} placeholder="Pipeline Name..." className="w-full text-sm border-beige-300 border p-2.5 rounded-lg bg-gray-50 text-gray-800 font-bold focus:ring-2 focus:ring-brand-orange/20" /><div className="flex gap-2"><button onClick={handleAddPipeline} className="flex-1 bg-brand-orange text-white py-2 rounded-lg text-xs font-bold">{t.save}</button><button onClick={() => setIsAddingPipeline(false)} className="flex-1 bg-gray-100 text-gray-600 py-2 rounded-lg text-xs font-bold">{t.cancel}</button></div></div>
+                          )}
+                          <div className="space-y-1.5">
+                              {(salesPipelines || []).map(item => (
+                                  <button key={item.id} onClick={() => setActivePipelineId(item.id)} className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold flex justify-between items-center transition-all group ${activePipelineId === item.id ? 'bg-brand-orange text-white shadow-lg shadow-orange-500/20' : 'hover:bg-beige-100 text-gray-600'}`}><span className="truncate">{item.name}</span>{activePipelineId === item.id ? <Check size={14}/> : <ChevronRight size={14} className="opacity-0 group-hover:opacity-100" />}</button>
+                              ))}
                           </div>
                       </div>
-                  )}
-              </div>
-          </div>
-      )}
-
-      {/* --- TEAM SETTINGS --- */}
-      {activeTab === 'team' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in">
-               {/* Team List */}
-               <div className="lg:col-span-1">
-                   <div className="bg-white rounded-xl border border-beige-300 p-4 shadow-sm h-full">
-                       <div className="flex justify-between items-center mb-4">
-                          <h3 className="font-bold text-gray-800">Installation Teams</h3>
-                          <button onClick={() => setIsAddingTeam(true)} className="text-brand-orange hover:bg-orange-50 p-1 rounded"><Plus size={18}/></button>
-                       </div>
-
-                       {isAddingTeam && (
-                          <div className="mb-3 flex gap-1">
-                              <input 
-                                autoFocus
-                                value={newTeamName}
-                                onChange={e => setNewTeamName(e.target.value)}
-                                placeholder="Team Name..."
-                                className="w-full text-sm border p-1 rounded"
-                              />
-                              <button onClick={handleCreateTeam} className="bg-brand-orange text-white px-2 rounded text-xs">OK</button>
-                              <button onClick={() => setIsAddingTeam(false)} className="text-gray-500 px-1"><X size={14}/></button>
+                  </div>
+                  <div className="lg:col-span-3">
+                      {activeSalesPipeline ? (
+                          <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm">
+                              <div className="flex justify-between items-center mb-8 pb-4 border-b border-beige-200"><div><label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-1">{t.editing_pipeline}</label><h2 className="text-2xl font-bold text-gray-800">{activeSalesPipeline.name}</h2></div><button onClick={() => openDeleteConfirm(t.delete + ' ' + activeSalesPipeline.name, currentLang === 'fr' ? 'Êtes-vous sûr de vouloir supprimer ce pipeline ?' : 'Are you sure you want to delete this pipeline?', () => { setSalesPipelines(prev => (prev || []).filter(p => p.id !== activeSalesPipeline.id)); setActivePipelineId(null); })} className="bg-red-50 text-red-500 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"><Trash2 size={16}/> {t.delete}</button></div>
+                              <div className="space-y-6">
+                                  <div className="flex justify-between items-center"><h3 className="font-bold text-gray-700 flex items-center gap-2"><List size={18} className="text-brand-orange"/> Stages Flow</h3><button onClick={() => setSalesPipelines(prev => (prev || []).map(p => p.id === activeSalesPipeline.id ? { ...p, stages: [...(p.stages || []), { id: `S-${Date.now()}`, label: 'New Stage', color: 'bg-gray-500' }] } : p))} className="bg-gray-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"><Plus size={14}/>{t.add_stage}</button></div>
+                                  <div className="space-y-3">{(activeSalesPipeline.stages || []).map((stage, idx) => (
+                                      <div key={stage.id} className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-beige-200 shadow-sm group hover:border-brand-orange/30 transition-all"><div className={`w-10 h-10 rounded-xl ${stage.color} shrink-0 flex items-center justify-center font-bold text-white text-xs shadow-inner`}>{idx + 1}</div><div className="flex-1"><label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Stage Name</label><input value={stage.label} onChange={(e) => updateStageLabel(false, activeSalesPipeline.id, stage.id, e.target.value)} className="w-full bg-transparent border-none text-sm font-bold text-gray-800 focus:outline-none" /></div><div className="flex gap-1.5 p-1 bg-beige-50 rounded-lg">{AVAILABLE_COLORS.map(c => (<button key={c.name} onClick={() => updateStageColor(false, activeSalesPipeline.id, stage.id, c.value)} className={`w-5 h-5 rounded-md border-2 transition-all ${c.value} ${stage.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent opacity-40 hover:opacity-100'}`}></button>))}</div><button onClick={() => openDeleteConfirm(t.delete + ' ' + stage.label, currentLang === 'fr' ? 'Supprimer cette étape ?' : 'Delete this stage?', () => setSalesPipelines(prev => (prev || []).map(p => p.id === activeSalesPipeline.id ? { ...p, stages: (p.stages || []).filter(s => s.id !== stage.id) } : p)))} className="text-gray-300 hover:text-red-500 p-2 transition-colors"><Trash2 size={16}/></button></div>
+                                  ))}</div>
+                              </div>
                           </div>
-                       )}
+                      ) : <div className="h-64 flex flex-col items-center justify-center p-12 text-center text-gray-400 font-bold italic border-2 border-dashed border-beige-300 rounded-2xl bg-beige-50/50">Select a pipeline from the list to customize stages.</div>}
+                  </div>
+              </div>
+          )}
 
-                       <div className="space-y-2">
-                           {teams.map(team => (
-                               <button 
-                                  key={team.id}
-                                  onClick={() => setEditingTeam(team)}
-                                  className={`w-full p-3 rounded-lg border text-left transition-all ${editingTeam?.id === team.id ? 'bg-brand-orange text-white border-brand-orange shadow-md' : 'bg-white border-gray-100 hover:border-brand-orange/50 text-gray-700'}`}
-                               >
-                                   <div className="font-bold text-sm">{team.name}</div>
-                                   <div className={`text-xs mt-1 ${editingTeam?.id === team.id ? 'text-white/80' : 'text-gray-500'}`}>{team.memberIds.length} members</div>
-                               </button>
-                           ))}
-                           {teams.length === 0 && <p className="text-gray-400 text-sm italic p-2">No teams created.</p>}
-                       </div>
-                   </div>
-               </div>
+          {activeTab === 'catalog' && (
+              <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 animate-in fade-in">
+                  <div className="lg:col-span-1 space-y-4">
+                      <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-4 shadow-sm h-full">
+                          <div className="flex justify-between items-center mb-4 px-2"><h3 className="font-bold text-gray-800 text-sm uppercase tracking-widest">{t.my_projects}</h3><button onClick={() => setIsAddingCatalogItem(true)} className="text-brand-orange hover:bg-orange-50 p-1.5 rounded-lg transition-colors"><Plus size={20}/></button></div>
+                          {isAddingCatalogItem && (
+                              <div className="mb-4 bg-white p-3 rounded-xl border border-brand-orange/20 space-y-3 shadow-sm"><input autoFocus value={newCatalogName} onChange={e => setNewCatalogName(e.target.value)} placeholder="Project Name..." className="w-full text-sm border-beige-300 border p-2.5 rounded-lg bg-gray-50 text-gray-800 font-bold focus:ring-2 focus:ring-brand-orange/20" /><div className="flex gap-2"><button onClick={() => { if(!newCatalogName.trim()) return; setProjectCatalog(prev => [...(prev || []), { id: `cat_${Date.now()}`, name: newCatalogName, stages: DEFAULT_CATALOG_STAGES.map(s => ({ ...s, id: `${s.id}-${Date.now()}` })) }]); setIsAddingCatalogItem(false); setNewCatalogName(''); }} className="flex-1 bg-brand-orange text-white py-2 rounded-lg text-xs font-bold">{t.save}</button><button onClick={() => setIsAddingCatalogItem(false)} className="flex-1 bg-gray-100 text-gray-600 py-2 rounded-lg text-xs font-bold">{t.cancel}</button></div></div>
+                          )}
+                          <div className="space-y-1.5">
+                              {(projectCatalog || []).map(item => (<button key={item.id} onClick={() => setActiveCatalogItemId(item.id)} className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold flex justify-between items-center transition-all group ${activeCatalogItemId === item.id ? 'bg-brand-orange text-white shadow-lg shadow-orange-500/20' : 'hover:bg-beige-100 text-gray-600'}`}><span className="truncate">{item.name}</span>{activeCatalogItemId === item.id ? <Check size={14}/> : <ChevronRight size={14} className="opacity-0 group-hover:opacity-100" />}</button>))}
+                          </div>
+                      </div>
+                  </div>
+                  <div className="lg:col-span-3">
+                      {activeCatalogItem ? (
+                          <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm">
+                              <div className="flex justify-between items-center mb-8 pb-4 border-b border-beige-200"><div><label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-1">{t.editing_project_workflow}</label><h2 className="text-2xl font-bold text-gray-800">{activeCatalogItem.name}</h2></div><button onClick={() => openDeleteConfirm(t.delete + ' ' + activeCatalogItem.name, currentLang === 'fr' ? 'Supprimer ce type de projet ?' : 'Delete this project type?', () => { setProjectCatalog(prev => (prev || []).filter(i => i.id !== activeCatalogItem.id)); setActiveCatalogItemId(null); })} className="bg-red-50 text-red-500 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"><Trash2 size={16}/> {t.delete}</button></div>
+                              <div className="space-y-6">
+                                  <div className="flex justify-between items-center"><h3 className="font-bold text-gray-700 flex items-center gap-2"><Hammer size={18} className="text-brand-orange"/> Workflow Stages</h3><button onClick={() => setProjectCatalog(prev => (prev || []).map(p => p.id === activeCatalogItem.id ? { ...p, stages: [...(p.stages || []), { id: `S-${Date.now()}`, label: 'New Stage', color: 'bg-gray-500' }] } : p))} className="bg-gray-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"><Plus size={14}/>{t.add_stage}</button></div>
+                                  <div className="space-y-3">{(activeCatalogItem.stages || []).map((stage, idx) => (
+                                      <div key={stage.id} className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-beige-200 shadow-sm group hover:border-brand-orange/30 transition-all"><div className={`w-10 h-10 rounded-xl ${stage.color} shrink-0 flex items-center justify-center font-bold text-white text-xs shadow-inner`}>{idx}</div><div className="flex-1"><label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Workflow Step</label><input value={stage.label} onChange={(e) => updateStageLabel(true, activeCatalogItem.id, stage.id, e.target.value)} className="w-full bg-transparent border-none text-sm font-bold text-gray-800 focus:outline-none" /></div><div className="flex gap-1.5 p-1 bg-beige-50 rounded-lg">{AVAILABLE_COLORS.map(c => (<button key={c.name} onClick={() => updateStageColor(true, activeCatalogItem.id, stage.id, c.value)} className={`w-5 h-5 rounded-md border-2 transition-all ${c.value} ${stage.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent opacity-40 hover:opacity-100'}`}></button>))}</div><button onClick={() => openDeleteConfirm(t.delete + ' ' + stage.label, currentLang === 'fr' ? 'Supprimer cette étape ?' : 'Delete this step?', () => setProjectCatalog(prev => (prev || []).map(p => p.id === activeCatalogItem.id ? { ...p, stages: (p.stages || []).filter(s => s.id !== stage.id) } : p)))} className="text-gray-300 hover:text-red-500 p-2 transition-colors"><Trash2 size={16}/></button></div>
+                                  ))}</div>
+                              </div>
+                          </div>
+                      ) : <div className="h-64 flex flex-col items-center justify-center p-12 text-center text-gray-400 font-bold italic border-2 border-dashed border-beige-300 rounded-2xl bg-beige-50/50">Select a project type to manage its operational workflow.</div>}
+                  </div>
+              </div>
+          )}
 
-               {/* Team Editor */}
-               <div className="lg:col-span-2">
-                   {editingTeam ? (
-                       <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 shadow-sm h-full">
-                            <div className="flex justify-between items-center mb-6 border-b border-gray-200 pb-4">
-                                <div>
-                                    <label className="text-xs text-gray-500 font-bold uppercase">Managing Team</label>
-                                    <h2 className="text-2xl font-bold text-gray-800">{editingTeam.name}</h2>
-                                </div>
-                                <button 
-                                    type="button"
-                                    onClick={() => handleDeleteTeam(editingTeam.id)} 
-                                    className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-2 rounded-lg text-sm font-bold flex items-center gap-2 border border-red-100 transition-colors"
-                                >
-                                    <Trash2 size={16}/> Delete Team
-                                </button>
-                            </div>
+          {activeTab === 'team' && (
+              <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm space-y-8 animate-in fade-in">
+                  <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Users className="text-brand-orange" size={20}/> {t.team_partners}</h3><button onClick={() => setIsAddingTeam(true)} className="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg"><Plus size={18}/> {t.new_team}</button></div>
+                  {isAddingTeam && (<div className="bg-white p-6 rounded-2xl border border-brand-orange/30 space-y-4 shadow-xl animate-in zoom-in-95"><div className="flex justify-between items-center"><label className="text-xs font-bold text-gray-400 uppercase tracking-widest">{t.create_team}</label><button onClick={() => setIsAddingTeam(false)}><X size={18} className="text-gray-400"/></button></div><input autoFocus value={newTeamName} onChange={e => setNewTeamName(e.target.value)} placeholder={t.team_name_placeholder} className="w-full p-4 rounded-xl border border-beige-300 bg-gray-50 text-gray-800 font-bold focus:ring-4 focus:ring-brand-orange/10 outline-none" /><div className="flex gap-2 pt-2"><button onClick={handleCreateTeam} className="flex-1 bg-brand-orange text-white py-3 rounded-xl font-bold shadow-md hover:bg-orange-700">{t.save}</button><button onClick={() => setIsAddingTeam(false)} className="flex-1 bg-gray-100 text-gray-600 py-3 rounded-xl font-bold">{t.cancel}</button></div></div>)}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">{(teams || []).map(team => (
+                      <div key={team.id} className="bg-white rounded-2xl border border-beige-200 p-6 shadow-sm group hover:border-brand-orange/20 transition-all"><div className="flex justify-between items-center mb-6"><div className="bg-brand-orange/10 p-2 rounded-lg text-brand-orange"><Users size={18}/></div><h4 className="flex-1 mx-3 text-lg font-bold text-gray-800">{team.name}</h4><button onClick={() => openDeleteConfirm(t.delete + ' ' + team.name, currentLang === 'fr' ? 'Supprimer cette équipe ?' : 'Delete this team?', () => setTeams((teams || []).filter(t => t.id !== team.id)))} className="text-gray-300 hover:text-red-500 transition-colors p-2"><Trash2 size={18}/></button></div><div className="space-y-1 max-h-48 overflow-y-auto pr-2 scrollbar-hide">{(availableUsers || []).map(user => (<button key={user.id} onClick={() => toggleMemberInTeam(team.id, user.id)} className={`w-full flex items-center justify-between p-3 rounded-xl text-sm font-bold transition-all ${(team.memberIds || []).includes(user.id) ? 'bg-orange-50 text-brand-orange border border-brand-orange/10' : 'hover:bg-gray-50 text-gray-500'}`}>{user.full_name || user.email}{(team.memberIds || []).includes(user.id) && <div className="bg-brand-orange text-white p-0.5 rounded-full"><Check size={10}/></div>}</button>))}</div></div>
+                  ))}</div>
+              </div>
+          )}
+      </div>
 
-                            <h3 className="font-bold text-gray-700 mb-3">Assign Members (Partners)</h3>
-                            {availableUsers.length === 0 ? (
-                                <div className="p-4 bg-yellow-50 text-yellow-700 rounded-lg text-sm border border-yellow-200">
-                                    No partners found. Go to <strong>Profile & Partners</strong> to create partner accounts first.
-                                </div>
-                            ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    {availableUsers.map(user => {
-                                        const isAssigned = editingTeam.memberIds.includes(user.id);
-                                        return (
-                                            <div 
-                                                key={user.id}
-                                                onClick={() => toggleMemberInTeam(editingTeam.id, user.id)}
-                                                className={`p-3 rounded-lg border cursor-pointer flex items-center gap-3 transition-all
-                                                    ${isAssigned ? 'bg-green-50 border-green-500' : 'bg-white border-gray-200 hover:border-gray-300'}
-                                                `}
-                                            >
-                                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${isAssigned ? 'bg-green-500 border-green-500 text-white' : 'bg-white border-gray-300'}`}>
-                                                    {isAssigned && <Check size={12}/>}
-                                                </div>
-                                                <div>
-                                                    <div className="font-bold text-sm text-gray-800">{user.full_name || 'Unnamed'}</div>
-                                                    <div className="text-xs text-gray-500">{user.email}</div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                       </div>
-                   ) : (
-                       <div className="h-full flex items-center justify-center bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-400 text-sm">
-                           Select a team to edit members
-                       </div>
-                   )}
-               </div>
-          </div>
-      )}
-
+      <ConfirmModal 
+        isOpen={confirmModal.isOpen}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        onConfirm={confirmModal.onConfirm}
+        onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+        confirmText={t.delete}
+        cancelText={t.cancel}
+        variant="danger"
+      />
     </div>
   );
 };

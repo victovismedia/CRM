@@ -3,199 +3,157 @@ import React, { useState, useRef } from 'react';
 import { 
   ArrowLeft, Edit2, Phone, MessageSquare, Mail, 
   ChevronDown, ChevronUp, Calendar, Trash2, Save,
-  Clock, DollarSign, Image as ImageIcon, FileText, Check, Plus, Copy, X, Upload
+  Clock, DollarSign, Image as ImageIcon, FileText, Check, Plus, Copy, X, Upload, Loader2,
+  Activity, TrendingUp, Package, Camera, Layout, Wand2, Calculator, Info, BookOpen
 } from 'lucide-react';
-import { Lead, LeadStatus, Priority, Note, Photo } from '../types';
+import { Lead, LeadStatus, Priority, Note, Photo, ActivityItem } from '../types';
 import { supabase } from '../services/supabaseClient';
 import { EstimatorModal } from './EstimatorModal';
 import { timeAgo } from '../utils';
+import { Toast, ToastType } from './Toast';
+import { ConfirmModal } from './ConfirmModal';
 
 interface PipelineDetailProps {
   lead: Lead;
   onBack: () => void;
   onUpdate: (updatedLead: Lead) => void;
   onDelete: (id: string) => void;
+  t: any;
 }
 
-export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack, onUpdate, onDelete }) => {
+export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack, onUpdate, onDelete, t }) => {
   const [localLead, setLocalLead] = useState<Lead>(lead);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEstimatorOpen, setIsEstimatorOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   
-  // Inline Edit State for Lead Info
+  // Retrieve CRM branding from localStorage or use defaults
+  const crmTitle = localStorage.getItem('crm_title') || 'CRM DecoPro';
+  const crmSubtitle = localStorage.getItem('crm_subtitle') || 'Cabinetry & Renovation';
+
+  // UI Feedback states
+  const [toast, setToast] = useState<{ message: string; type: ToastType; isVisible: boolean }>({
+    message: '',
+    type: 'success',
+    isVisible: false
+  });
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    onConfirm: () => void;
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {}
+  });
+
+  const showToast = (message: string, type: ToastType = 'success') => {
+    setToast({ message, type, isVisible: true });
+  };
+
   const [editingField, setEditingField] = useState<string | null>(null);
   const [tempFieldValue, setTempFieldValue] = useState('');
+  const [newNote, setNewNote] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
-  // Financial Edit State
-  const [editingFinancial, setEditingFinancial] = useState<'quoted' | 'job' | null>(null);
-  const [tempFinancialValue, setTempFinancialValue] = useState('');
-
-  // File Upload Ref
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Accordion states
   const [sectionsOpen, setSectionsOpen] = useState({
       info: true,
-      estimator: true,
       financials: true,
+      playbook: false,
       notes: true,
       photos: true,
-      activity: false,
-      phonePlaybook: true,
-      smsPlaybook: true
+      activity: false
   });
 
   const toggleSection = (key: keyof typeof sectionsOpen) => {
       setSectionsOpen(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Note State
-  const [newNote, setNewNote] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const statuses: LeadStatus[] = ['New', 'Connected', 'Qualified', 'Quoted', 'Converted', 'Lost', 'Disqualified'];
   const priorities: Priority[] = ['Low', 'Medium', 'High'];
 
-  // --- DATABASE HELPERS ---
+  const isValidDate = (d: any) => d instanceof Date && !isNaN(d.getTime());
 
-  const persistLead = async (updatedLead: Lead) => {
+  const persistLead = async (updatedLead: Lead, silent = false) => {
+    setIsSaving(true);
     setLocalLead(updatedLead);
     onUpdate(updatedLead);
     
-    const { error } = await supabase
-      .from('leads')
-      .update({
-        name: updatedLead.name,
-        status: updatedLead.status,
-        priority: updatedLead.priority,
-        next_follow_up: updatedLead.nextFollowUp ? new Date(updatedLead.nextFollowUp).toISOString() : null,
-        notes_list: updatedLead.notesList,
-        photos: updatedLead.photos,
-        quoted_value: updatedLead.quotedValue,
-        job_value: updatedLead.jobValue,
-        phone: updatedLead.phone,
-        email: updatedLead.email,
-        location: updatedLead.location, // maps to city
-        source: updatedLead.source,
-        service: updatedLead.service,
-        timeline: updatedLead.timeline,
-        budget: updatedLead.budget,
-        address: updatedLead.address,
-        call_attempts: updatedLead.callAttempts // Added persistence for call attempts
-      })
-      .eq('id', updatedLead.id);
+    try {
+      let followUpISO = null;
+      if (updatedLead.nextFollowUp) {
+          const d = new Date(updatedLead.nextFollowUp);
+          if (isValidDate(d)) followUpISO = d.toISOString();
+      }
 
-    if (error) {
-      console.error('Error saving lead:', error);
-      alert('Error saving changes. Please check console.');
+      const { error } = await supabase
+        .from('leads')
+        .update({
+          name: updatedLead.name,
+          status: updatedLead.status,
+          priority: updatedLead.priority,
+          next_follow_up: followUpISO,
+          // Fix: Access notesList property which exists on Lead type, not notes_list
+          notes_list: updatedLead.notesList,
+          photos: updatedLead.photos,
+          quoted_value: updatedLead.quotedValue,
+          job_value: updatedLead.jobValue,
+          phone: updatedLead.phone,
+          email: updatedLead.email,
+          location: updatedLead.location,
+          source: updatedLead.source,
+          service: updatedLead.service,
+          timeline: updatedLead.timeline,
+          budget: updatedLead.budget,
+          address: updatedLead.address,
+          call_attempts: updatedLead.callAttempts 
+        })
+        .eq('id', updatedLead.id);
+
+      if (error) throw error;
+      if (!silent) showToast("Saved!", "success");
+    } catch (err) {
+      console.error('Error saving lead:', err);
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  // --- HANDLERS ---
-
   const handleStatusChange = (newStatus: LeadStatus) => {
       const updated = { ...localLead, status: newStatus };
-      persistLead(updated);
+      persistLead(updated, true);
   };
 
   const handlePriorityChange = (newPriority: Priority) => {
       const updated = { ...localLead, priority: newPriority };
-      persistLead(updated);
+      persistLead(updated, true);
   };
 
-  const handleNameSave = () => {
-      persistLead(localLead);
-      setIsEditingName(false);
+  const handleAttemptChange = (num: number) => {
+      const updated = { ...localLead, callAttempts: num };
+      persistLead(updated, true);
   };
 
-  const handleSetFollowUp = (hoursToAdd: number) => {
-    const date = new Date();
-    date.setHours(date.getHours() + hoursToAdd);
-    const updated = { ...localLead, nextFollowUp: date.toISOString().slice(0, 16) };
-    persistLead(updated);
-  };
-
-  const handleFollowUpDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const updated = { ...localLead, nextFollowUp: e.target.value };
-      setLocalLead(updated); // Just local state until save
-  };
-
-  const saveFollowUp = () => {
-      persistLead(localLead);
-      alert('Follow-up saved!');
-  };
-
-  const clearFollowUp = () => {
-      if(window.confirm("Clear the next follow-up date?")) {
-           const { nextFollowUp, ...rest } = localLead; 
-           const cleared = { ...localLead, nextFollowUp: undefined }; 
-           persistLead(cleared as Lead);
-      }
-  };
-
-  const handleCallAttemptClick = (attemptNumber: number) => {
-      // Toggle logic: if clicking the current number, it stays same (or could toggle off, but standard is set to X)
-      // If clicking a lower number, it reduces.
-      
-      const newAttempts = attemptNumber;
-      let newStatus = localLead.status;
-
-      // Automation: If moving from 0 to 1+ attempts, and status is New, move to Connected
-      if ((localLead.callAttempts || 0) === 0 && newAttempts > 0 && localLead.status === 'New') {
-          newStatus = 'Connected';
-      }
-
-      const updated = { 
-          ...localLead, 
-          callAttempts: newAttempts,
-          status: newStatus
-      };
-      persistLead(updated);
-  };
-
-  const handleDeleteLead = async () => {
-      if (window.confirm('Are you sure you want to delete this lead PERMANENTLY?')) {
-          await supabase.from('leads').delete().eq('id', localLead.id);
-          onDelete(localLead.id);
-      }
-  };
-
-  // --- INFO EDITING ---
-  const startEditing = (field: string, value: string) => {
+  const startEditing = (field: string, value: any) => {
       setEditingField(field);
-      setTempFieldValue(value || '');
+      setTempFieldValue(value === null || value === undefined ? '' : String(value));
   };
 
-  const saveField = () => {
+  const saveField = async () => {
       if (!editingField) return;
-      const updated = { ...localLead, [editingField]: tempFieldValue };
-      // Special case for location -> maps to 'location' in DB but UI calls it City sometimes
-      if (editingField === 'location') updated.location = tempFieldValue;
-      
-      persistLead(updated);
+      let finalValue: any = tempFieldValue;
+      if (['budget', 'quotedValue', 'jobValue'].includes(editingField)) {
+          finalValue = parseFloat(tempFieldValue) || 0;
+      }
+      const updated = { ...localLead, [editingField]: finalValue };
+      await persistLead(updated, false);
       setEditingField(null);
   };
 
-  // --- FINANCIAL EDITING ---
-  const startEditingFinancial = (type: 'quoted' | 'job') => {
-      setEditingFinancial(type);
-      const val = type === 'quoted' ? localLead.quotedValue : localLead.jobValue;
-      setTempFinancialValue(val ? val.toString() : '');
-  };
-
-  const saveFinancial = () => {
-      const numVal = parseFloat(tempFinancialValue);
-      const valToSave = isNaN(numVal) ? 0 : numVal;
-      
-      let updated = { ...localLead };
-      if (editingFinancial === 'quoted') updated.quotedValue = valToSave;
-      if (editingFinancial === 'job') updated.jobValue = valToSave;
-      
-      persistLead(updated);
-      setEditingFinancial(null);
-  };
-
-  // --- NOTES ---
   const handleAddNote = async () => {
       if (!newNote.trim()) return;
       setSavingNote(true);
@@ -203,82 +161,86 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
           id: Math.random().toString(),
           text: newNote,
           date: new Date().toISOString(),
-          author: 'Admin' // In real app, use user.email
+          author: 'User'
       };
-      const updatedNotes = [note, ...(localLead.notesList || [])];
-      
-      await persistLead({ ...localLead, notesList: updatedNotes });
+      const currentNotes = localLead.notesList || [];
+      const updatedNotes = [note, ...currentNotes];
+      await persistLead({ ...localLead, notesList: updatedNotes }, true);
       setNewNote('');
       setSavingNote(false);
   };
 
-  // --- PHOTOS ---
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (e.target.files && e.target.files[0]) {
-          const file = e.target.files[0];
-          
-          const reader = new FileReader();
-          reader.onload = async (event) => {
-             const base64 = event.target?.result as string;
-             
-             const newPhoto: Photo = {
-                 id: Math.random().toString(),
-                 name: file.name,
-                 url: base64.length < 1000000 ? base64 : 'https://via.placeholder.com/150?text=Large+File', 
-                 date: new Date().toISOString(),
-                 type: file.type
-             };
-             
-             const updatedPhotos = [newPhoto, ...(localLead.photos || [])];
-             await persistLead({ ...localLead, photos: updatedPhotos });
-             alert('Photo uploaded successfully!');
-          };
-          reader.readAsDataURL(file);
+  const getFollowUpValue = () => {
+      if (!localLead.nextFollowUp) return '';
+      const d = new Date(localLead.nextFollowUp);
+      if (!isValidDate(d)) return '';
+      try {
+          return d.toISOString().slice(0, 16);
+      } catch (e) {
+          return '';
       }
   };
 
-  const handleEstimatorResult = (data: any) => {
-      const updated = { 
-          ...localLead, 
-          quotedValue: data.amount,
-          notesList: [{ 
-              id: Math.random().toString(), 
-              text: `Estimator Generated:\n${data.summary}`, 
-              date: new Date().toISOString(), 
-              author: 'System' 
-          }, ...(localLead.notesList || [])] 
-      };
+  const handleEstimateGenerated = (data: any) => {
+      const updated = { ...localLead, quotedValue: data.amount };
       persistLead(updated);
+      showToast("Estimate saved to Quoted Value!", "success");
   };
 
-  const copyToClipboard = (text: string) => {
-      navigator.clipboard.writeText(text);
-      alert('Copied to clipboard');
-  };
-
-  const statusColors = {
+  const statusColors: any = {
       'New': 'bg-brand-blue text-white',
       'Connected': 'bg-brand-yellow text-white',
       'Qualified': 'bg-brand-purple text-white',
       'Quoted': 'bg-brand-cyan text-white',
       'Converted': 'bg-brand-green text-white',
       'Lost': 'bg-gray-500 text-white',
-      'Disqualified': 'bg-brand-red text-white',
-      'S0-New': 'bg-gray-500', 'S1-Procurement': 'bg-gray-500', 'S2-Production': 'bg-gray-500', 'S3-Installation': 'bg-gray-500', 'S4-Closed': 'bg-gray-500'
+      'Disqualified': 'bg-brand-red text-white'
   };
 
-  const priorityColors = {
+  const priorityColors: any = {
       'Low': 'bg-gray-400 text-white',
       'Medium': 'bg-blue-500 text-white',
       'High': 'bg-red-600 text-white'
   };
 
+  const AccordionSection = ({ 
+    id, 
+    title, 
+    icon, 
+    isOpen, 
+    children 
+  }: { 
+    id: keyof typeof sectionsOpen, 
+    title: string, 
+    icon: React.ReactNode, 
+    isOpen: boolean, 
+    children: React.ReactNode 
+  }) => (
+    <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 overflow-hidden mb-5 shadow-sm">
+        <button 
+          onClick={() => toggleSection(id)} 
+          className="w-full flex justify-between items-center p-5 hover:bg-beige-50 transition-colors"
+        >
+            <h3 className="font-bold text-gray-800 flex items-center gap-2">
+              {icon}
+              {title}
+            </h3>
+            {isOpen ? <ChevronUp size={20} className="text-gray-400"/> : <ChevronDown size={20} className="text-gray-400"/>}
+        </button>
+        {isOpen && (
+            <div className="p-6 border-t border-beige-300 bg-white animate-in slide-in-from-top-2 duration-300">
+                {children}
+            </div>
+        )}
+    </div>
+  );
+
   return (
-    <div className="max-w-5xl mx-auto p-6 animate-in fade-in slide-in-from-bottom-4 pb-32">
-      {/* Back Button & Header */}
-      <div className="flex items-center gap-4 mb-6">
-        <button onClick={onBack} className="p-2 hover:bg-beige-300 rounded-full transition-colors">
-            <ArrowLeft size={20} className="text-gray-600"/>
+    <div className="max-w-5xl mx-auto p-6 lg:p-10 animate-in fade-in slide-in-from-bottom-4 pb-32">
+      {/* Header */}
+      <div className="flex items-center gap-6 mb-8">
+        <button onClick={onBack} className="p-2.5 hover:bg-beige-300 rounded-full transition-colors text-gray-500 hover:text-gray-800">
+            <ArrowLeft size={24}/>
         </button>
         <div className="flex-1">
             <div className="flex items-center gap-3">
@@ -287,445 +249,306 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
                         <input 
                             value={localLead.name} 
                             onChange={(e) => setLocalLead({...localLead, name: e.target.value})}
-                            className="text-3xl font-bold text-gray-800 bg-white border-b-2 border-brand-orange focus:outline-none"
+                            className="text-4xl font-bold text-gray-900 bg-white border-b-4 border-brand-orange focus:outline-none rounded-t-lg px-2"
                             autoFocus
                         />
-                        <button onClick={handleNameSave} className="bg-green-100 p-1 rounded-full text-green-700 hover:bg-green-200"><Check size={20}/></button>
+                        <button onClick={() => { persistLead(localLead); setIsEditingName(false); }} className="bg-green-100 p-2 rounded-xl text-green-700 hover:bg-green-200"><Check size={24}/></button>
                     </div>
                 ) : (
-                    <h1 className="text-3xl font-bold text-gray-800">{localLead.name}</h1>
+                    <h1 className="text-4xl font-bold text-gray-900 leading-tight">{localLead.name}</h1>
                 )}
                 {!isEditingName && (
-                    <button onClick={() => setIsEditingName(true)} className="text-gray-400 hover:text-gray-600">
-                        <Edit2 size={18} />
+                    <button onClick={() => setIsEditingName(true)} className="text-gray-300 hover:text-gray-600 transition-colors">
+                        <Edit2 size={20} />
                     </button>
                 )}
+                <button 
+                  onClick={() => setIsEstimatorOpen(true)}
+                  className="ml-4 bg-orange-100 text-brand-orange px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-brand-orange hover:text-white transition-all flex items-center gap-2"
+                >
+                  <Wand2 size={14} /> Assist. Estimation
+                </button>
+                {isSaving && <Loader2 className="animate-spin text-brand-orange ml-2" size={20} />}
             </div>
             
-            <div className="flex gap-3 mt-3">
+            <div className="flex gap-3 mt-4">
                 <div className="relative">
                     <select 
                         value={localLead.status}
                         onChange={(e) => handleStatusChange(e.target.value as LeadStatus)}
-                        className={`appearance-none pl-3 pr-8 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${statusColors[localLead.status] || 'bg-gray-500 text-white'}`}
+                        className={`appearance-none pl-4 pr-10 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all shadow-sm ${statusColors[localLead.status] || 'bg-gray-500 text-white'}`}
                     >
                         {statuses.map(s => <option key={s} value={s} className="text-gray-800">{s}</option>)}
                     </select>
-                    <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-white/80 pointer-events-none"/>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/80 pointer-events-none"/>
                 </div>
 
                 <div className="relative">
                     <select 
                         value={localLead.priority}
                         onChange={(e) => handlePriorityChange(e.target.value as Priority)}
-                        className={`appearance-none pl-3 pr-8 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${priorityColors[localLead.priority]}`}
+                        className={`appearance-none pl-4 pr-10 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all shadow-sm ${priorityColors[localLead.priority]}`}
                     >
                         {priorities.map(p => <option key={p} value={p} className="text-gray-800">{p}</option>)}
                     </select>
-                    <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-white/80 pointer-events-none"/>
+                    <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/80 pointer-events-none"/>
                 </div>
             </div>
         </div>
       </div>
 
-      {/* Main Actions Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <a href={`tel:${localLead.phone}`} className="bg-[#efebe4] hover:bg-[#e5dfd2] border border-beige-300 rounded-xl p-6 flex flex-col items-center justify-center gap-3 transition-all hover:scale-[1.02] group">
-              <Phone size={24} className="text-gray-700 group-hover:text-brand-orange"/>
-              <span className="font-semibold text-gray-800">Call</span>
-          </a>
-          <a href={`sms:${localLead.phone}`} className="bg-[#efebe4] hover:bg-[#e5dfd2] border border-beige-300 rounded-xl p-6 flex flex-col items-center justify-center gap-3 transition-all hover:scale-[1.02] group">
-              <MessageSquare size={24} className="text-gray-700 group-hover:text-brand-orange"/>
-              <span className="font-semibold text-gray-800">Text</span>
-          </a>
-          <a href={`mailto:${localLead.email}`} className="bg-[#efebe4] hover:bg-[#e5dfd2] border border-beige-300 rounded-xl p-6 flex flex-col items-center justify-center gap-3 transition-all hover:scale-[1.02] group">
-              <Mail size={24} className="text-gray-700 group-hover:text-brand-orange"/>
-              <span className="font-semibold text-gray-800">Email</span>
-          </a>
-      </div>
-
-      {/* --- PHONE CALL ATTEMPTS TRACKER --- */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 mb-6 shadow-sm">
-          <h3 className="text-lg font-bold text-gray-800 mb-4">Phone Call Attempts</h3>
-          
-          <div className="flex flex-col items-center justify-center py-2">
-              <div className="flex items-center gap-3 mb-3">
-                  {[1, 2, 3, 4, 5].map((attemptNum) => {
-                      const isCompleted = (localLead.callAttempts || 0) >= attemptNum;
-                      return (
-                          <button 
-                            key={attemptNum}
-                            onClick={() => handleCallAttemptClick(attemptNum)}
-                            className={`w-12 h-12 rounded-full border-2 transition-all flex items-center justify-center shadow-sm hover:scale-110
-                                ${isCompleted 
-                                    ? 'bg-green-500 border-green-600 text-white' 
-                                    : 'bg-yellow-400 border-yellow-500 text-yellow-800 opacity-80 hover:opacity-100'}
-                            `}
-                          >
-                              {isCompleted && <Check size={20} strokeWidth={3} />}
-                          </button>
-                      );
-                  })}
+      {/* Quick Action Buttons */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+          <div className="bg-white hover:bg-[#fcfbf9] border border-beige-300 rounded-2xl p-6 flex flex-col items-center justify-center gap-3 transition-all hover:shadow-lg group shadow-sm relative">
+              <a href={`tel:${localLead.phone}`} className="flex flex-col items-center gap-3 w-full">
+                <div className="bg-blue-50 p-4 rounded-full text-brand-blue group-hover:scale-110 transition-transform"><Phone size={28} /></div>
+                <span className="font-bold text-gray-800 text-lg">Appeler</span>
+              </a>
+              <div className="flex gap-1.5 mt-2">
+                  {[1, 2, 3, 4, 5].map(num => (
+                      <button 
+                        key={num} 
+                        onClick={() => handleAttemptChange(num)}
+                        className={`w-3 h-3 rounded-full transition-all ${num <= (localLead.callAttempts || 0) ? 'bg-brand-blue' : 'bg-gray-200 hover:bg-blue-200'}`} 
+                        title={`${num}ème tentative`}
+                      />
+                  ))}
               </div>
-              <p className="text-xs text-gray-500 font-medium">
-                  {localLead.callAttempts || 0} of 5 attempts completed
-              </p>
+              <div className="text-[10px] text-gray-400 font-bold uppercase mt-1 tracking-widest">Tentatives de contact</div>
           </div>
+          <a href={`sms:${localLead.phone}`} className="bg-white hover:bg-[#fcfbf9] border border-beige-300 rounded-2xl p-7 flex flex-col items-center justify-center gap-3 transition-all hover:shadow-lg group shadow-sm">
+              <div className="bg-purple-50 p-4 rounded-full text-brand-purple group-hover:scale-110 transition-transform"><MessageSquare size={28} /></div>
+              <span className="font-bold text-gray-800 text-lg">SMS</span>
+          </a>
+          <a href={`mailto:${localLead.email}`} className="bg-white hover:bg-[#fcfbf9] border border-beige-300 rounded-2xl p-7 flex flex-col items-center justify-center gap-3 transition-all hover:shadow-lg group shadow-sm">
+              <div className="bg-orange-50 p-4 rounded-full text-brand-orange group-hover:scale-110 transition-transform"><Mail size={28} /></div>
+              <span className="font-bold text-gray-800 text-lg">Email</span>
+          </a>
       </div>
 
-      {/* Next Follow-Up Section */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 p-6 mb-6 shadow-sm">
-          <h3 className="text-lg font-bold text-gray-800 mb-4">Next Follow-Up</h3>
-          
-          <div className="flex flex-wrap items-center gap-3 mb-6">
-              <button onClick={() => handleSetFollowUp(1)} className="bg-[#efebe4] hover:bg-beige-300 text-gray-700 px-4 py-2 rounded-lg font-medium text-sm transition-colors">+1hr</button>
-              <button onClick={() => handleSetFollowUp(24)} className="bg-[#efebe4] hover:bg-beige-300 text-gray-700 px-4 py-2 rounded-lg font-medium text-sm transition-colors">+1d</button>
-              <button onClick={() => handleSetFollowUp(72)} className="bg-[#efebe4] hover:bg-beige-300 text-gray-700 px-4 py-2 rounded-lg font-medium text-sm transition-colors">+3d</button>
-              
-              <div className="flex items-center gap-2 bg-[#efebe4] px-3 py-2 rounded-lg border border-beige-300">
-                   <Calendar size={16} className="text-gray-500"/>
+      {/* Follow-up Section */}
+      <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 mb-8 shadow-sm">
+          <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2"><Clock size={22} className="text-brand-orange" /> {t.next_follow_up}</h3>
+          <div className="flex flex-col md:flex-row items-center gap-4">
+              <div className="flex items-center gap-3 bg-white px-5 py-4 rounded-2xl border border-beige-300 w-full md:flex-1 shadow-inner">
+                   <Calendar size={20} className="text-gray-400"/>
                    <input 
                       type="datetime-local" 
-                      value={localLead.nextFollowUp ? new Date(localLead.nextFollowUp).toISOString().slice(0, 16) : ''}
-                      onChange={handleFollowUpDateChange}
-                      className="bg-transparent border-none text-sm text-gray-700 focus:outline-none"
+                      value={getFollowUpValue()}
+                      onChange={(e) => setLocalLead({...localLead, nextFollowUp: e.target.value})}
+                      className="bg-transparent border-none text-base text-gray-800 focus:outline-none font-bold flex-1"
                    />
               </div>
-              <div className="text-xs text-gray-400">
-                  {localLead.nextFollowUp ? timeAgo(localLead.nextFollowUp) : ''}
+              <div className="flex gap-3 w-full md:w-auto">
+                  <button onClick={() => persistLead(localLead)} className="flex-1 md:px-10 bg-brand-orange text-white py-4 rounded-2xl font-bold shadow-lg shadow-orange-500/20 hover:bg-orange-700 transition-all">Enregistrer</button>
+                  <button onClick={() => { const updated = {...localLead, nextFollowUp: ''}; setLocalLead(updated); persistLead(updated); }} className="px-6 bg-beige-200 text-gray-600 py-4 rounded-2xl font-bold hover:bg-beige-300 transition-all">Effacer</button>
               </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-4">
-              <button onClick={saveFollowUp} className="bg-brand-orange hover:bg-orange-700 text-white py-3 rounded-lg font-bold transition-colors shadow-sm flex items-center justify-center gap-2">
-                  <Save size={18}/> Save
-              </button>
-              <button onClick={clearFollowUp} className="bg-brand-red/90 hover:bg-brand-red text-white py-3 rounded-lg font-bold transition-colors shadow-sm flex items-center justify-center gap-2">
-                  <Trash2 size={18}/> Delete
-              </button>
-          </div>
       </div>
 
-      {/* Playbooks */}
-      <div className="space-y-4 mb-6">
-          {/* PHONE PLAYBOOK */}
-          <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden">
-              <button onClick={() => toggleSection('phonePlaybook')} className="w-full flex justify-between items-center p-5 hover:bg-gray-50 transition-colors">
-                  <h3 className="font-bold text-gray-800">Phone Call Playbook</h3>
-                  {sectionsOpen.phonePlaybook ? <ChevronUp size={20} className="text-gray-500"/> : <ChevronDown size={20} className="text-gray-500"/>}
-              </button>
-              {sectionsOpen.phonePlaybook && (
-                  <div className="p-5 border-t border-beige-300 bg-white text-sm text-gray-700 space-y-4">
-                      <div>
-                          <p className="font-bold flex items-center gap-2 mb-1 text-brand-orange"><Phone size={14}/> Intro</p>
-                          <p className="pl-6 text-gray-600 italic">"Hey {localLead.name}, it's {localLead.user_id ? 'Admin' : 'Mohammed'} from Elite Cabinets. I saw you filled out our form about a project. Does that sound right?"</p>
-                      </div>
-                      <div>
-                          <p className="font-bold flex items-center gap-2 mb-1 text-brand-orange"><MessageSquare size={14}/> Ask a few key questions</p>
-                          <div className="pl-6 text-gray-600 italic space-y-1">
-                             <p>"Tell me a bit about what you had in mind?"</p>
-                             <p>"How soon are you looking to start?"</p>
-                             <p>"Do you have a budget in mind?"</p>
-                          </div>
-                      </div>
-                      <div>
-                          <p className="font-bold flex items-center gap-2 mb-1 text-brand-orange"><Check size={14}/> Close the call</p>
-                          <p className="pl-6 text-gray-600 italic">"Normally how our process works is I do a quick site visit to give you a better idea of pricing, then I can send a detailed quote. It only takes about 30 minutes. When would be a good time for me to come by?"</p>
-                      </div>
-                      <div className="flex justify-end">
-                         <button onClick={() => copyToClipboard("Phone script copied!")} className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded text-gray-600 border border-gray-300">
-                             <Copy size={12}/> Copy Script
-                         </button>
-                      </div>
-                  </div>
-              )}
-          </div>
-
-          {/* SMS PLAYBOOK */}
-          <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden">
-               <button onClick={() => toggleSection('smsPlaybook')} className="w-full flex justify-between items-center p-5 hover:bg-gray-50 transition-colors">
-                  <h3 className="font-bold text-gray-800">SMS Playbook</h3>
-                  {sectionsOpen.smsPlaybook ? <ChevronUp size={20} className="text-gray-500"/> : <ChevronDown size={20} className="text-gray-500"/>}
-              </button>
-              {sectionsOpen.smsPlaybook && (
-                  <div className="p-5 border-t border-beige-300 bg-white space-y-3">
-                       {[
-                         { title: '1) Opening', text: `Hey ${localLead.name}, I saw you were looking for a quote! I'm ${localLead.user_id ? 'Admin' : 'Mohammed'} with Elite Cabinets. Do you have 10 minutes for a quick call today?` },
-                         { title: '2) Follow-up', text: `Hey ${localLead.name}, we can get your quote prepared quickly, just need a few details. Prefer a quick call or text to go over your project?` },
-                         { title: '3) Final check-in', text: `Hi ${localLead.name}, checking back. We're booking up, but I'd still love to help with your project. Want me to hold a quick consultation spot for you?` },
-                         { title: '4) Missed-call text', text: `Hey ${localLead.name}, I just tried calling about your project. No worries if now's not good. When's a better time to connect?` },
-                         { title: '5) Re-engagement', text: `Hi ${localLead.name}, just following up on your project quote. Happy to revisit options or answer any questions if that helps.` }
-                       ].map((script, idx) => (
-                           <div key={idx} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors relative group">
-                               <p className="text-xs font-bold text-gray-800 mb-1">{script.title}</p>
-                               <p className="text-sm text-gray-600 pr-8">{script.text}</p>
-                               <button 
-                                  onClick={() => copyToClipboard(script.text)}
-                                  className="absolute top-3 right-3 text-gray-400 hover:text-brand-orange p-1 rounded bg-white border border-gray-200 shadow-sm"
-                                  title="Copy"
-                               >
-                                   <Copy size={14}/>
-                               </button>
-                           </div>
-                       ))}
-                  </div>
-              )}
-          </div>
-      </div>
-
-      {/* --- LEAD INFORMATION --- */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden mb-6">
-           <button onClick={() => toggleSection('info')} className="w-full flex justify-between items-center p-5 hover:bg-gray-50 transition-colors">
-              <h3 className="font-bold text-gray-800">Lead Information</h3>
-              {sectionsOpen.info ? <ChevronUp size={20} className="text-gray-500"/> : <ChevronDown size={20} className="text-gray-500"/>}
-          </button>
-          
-          {sectionsOpen.info && (
-              <div className="p-6 border-t border-beige-300 bg-white grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
-                  {/* Inline Editing Helper */}
+      {/* Accordions */}
+      <div className="space-y-5">
+          <AccordionSection id="info" title={t.lead_info} icon={<FileText size={20} className="text-brand-orange" />} isOpen={sectionsOpen.info}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-10">
                   {[
-                      { label: 'Phone', key: 'phone', val: localLead.phone },
-                      { label: 'Email', key: 'email', val: localLead.email },
-                      { label: 'City', key: 'location', val: localLead.location },
-                      { label: 'Source', key: 'source', val: localLead.source || 'Manual' },
-                      { label: 'Service', key: 'service', val: localLead.service || 'Full Kitchen Renovation' },
-                      { label: 'Timeline', key: 'timeline', val: localLead.timeline || '1-2 months' },
-                      { label: 'Budget', key: 'budget', val: localLead.budget ? localLead.budget.toString() : 'No budget provided' },
-                      { label: 'Address', key: 'address', val: localLead.address || 'No address provided' }
+                      { label: t.phone, key: 'phone', val: localLead.phone },
+                      { label: t.email, key: 'email', val: localLead.email },
+                      { label: t.city, key: 'location', val: localLead.location },
+                      { label: t.source, key: 'source', val: localLead.source || 'Manual' },
+                      { label: t.service, key: 'service', val: localLead.service },
+                      { label: t.timeline, key: 'timeline', val: localLead.timeline },
+                      { label: t.budget, key: 'budget', val: localLead.budget },
+                      { label: t.address, key: 'address', val: localLead.address }
                   ].map((field) => (
-                      <div key={field.key} className="flex items-center justify-between group h-9">
-                          <div className="text-sm font-bold text-gray-800 flex-1 flex items-center gap-2">
-                             {field.label}: 
-                             {editingField === field.key ? (
-                                 <div className="flex items-center gap-1 flex-1">
-                                    <input 
-                                        value={tempFieldValue}
-                                        onChange={(e) => setTempFieldValue(e.target.value)}
-                                        className="bg-white border border-brand-orange rounded px-2 py-0.5 text-sm font-normal text-gray-700 w-full focus:outline-none"
-                                        autoFocus
-                                    />
-                                    <button onClick={saveField} className="text-green-600 hover:bg-green-50 rounded p-0.5"><Check size={16}/></button>
-                                    <button onClick={() => setEditingField(null)} className="text-red-500 hover:bg-red-50 rounded p-0.5"><X size={16}/></button>
-                                 </div>
-                             ) : (
-                                 <span className="font-normal text-gray-600 truncate">{field.val}</span>
-                             )}
-                          </div>
-                          {editingField !== field.key && (
-                              <Edit2 
-                                  size={14} 
-                                  className="text-gray-300 cursor-pointer hover:text-brand-orange opacity-0 group-hover:opacity-100 transition-opacity" 
-                                  onClick={() => startEditing(field.key, field.val || '')}
-                              />
-                          )}
+                      <div key={field.key} className="relative group">
+                        {editingField === field.key ? (
+                            <div className="py-2 flex items-center gap-2">
+                                <input value={tempFieldValue} onChange={(e) => setTempFieldValue(e.target.value)} className="bg-beige-50 border-2 border-brand-orange rounded-xl px-4 py-2.5 text-sm font-bold text-gray-800 w-full focus:outline-none" autoFocus />
+                                <button onClick={saveField} className="bg-brand-orange text-white p-2.5 rounded-xl"><Check size={20}/></button>
+                                <button onClick={() => setEditingField(null)} className="bg-gray-100 text-gray-500 p-2.5 rounded-xl"><X size={20}/></button>
+                            </div>
+                        ) : (
+                            <div onClick={() => startEditing(field.key, field.val)} className="flex items-center justify-between p-4 rounded-2xl hover:bg-beige-50 cursor-pointer transition-colors border border-transparent hover:border-beige-200">
+                                <div>
+                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest block mb-1">{field.label}</span>
+                                    <span className={`text-base font-bold ${!field.val ? 'text-gray-300 italic' : 'text-gray-800'}`}>{field.val || 'N/A'}</span>
+                                </div>
+                                <Edit2 size={16} className="text-brand-orange opacity-60 hover:opacity-100 transition-opacity" />
+                            </div>
+                        )}
                       </div>
                   ))}
-
-                   <div className="flex items-center justify-between pt-2 mt-2 border-t border-gray-100 col-span-1 md:col-span-2">
-                      <div className="text-sm font-bold text-gray-800">Created: <span className="font-normal text-gray-600">{new Date(localLead.createdAt).toLocaleString()}</span></div>
-                  </div>
               </div>
-          )}
-      </div>
+          </AccordionSection>
 
-      {/* --- ESTIMATOR ASSISTANT --- */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden mb-6">
-           <div className="p-5 flex justify-between items-center">
-               <div>
-                  <h3 className="font-bold text-gray-800 flex items-center gap-2">
-                      Estimator Assistant 
-                      <span className="bg-[#e5dfd2] text-xs px-2 py-0.5 rounded text-gray-700">Beta</span>
-                  </h3>
-                  <p className="text-xs text-gray-500 mt-1">Generate a quick, rough project estimate you can edit and send to the client.</p>
-               </div>
-           </div>
-           <div className="px-5 pb-5">
-               <button 
-                  onClick={() => setIsEstimatorOpen(true)}
-                  className="w-full bg-[#D95D39] hover:bg-orange-700 text-white font-bold py-3 rounded-lg transition-colors"
-               >
-                   Launch Estimator
-               </button>
-           </div>
-      </div>
-
-      {/* --- FINANCIAL METRICS --- */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden mb-6">
-           <div className="p-5">
-              <h3 className="font-bold text-gray-800 mb-4">Financial Metrics</h3>
-              
-              <div className="space-y-4">
-                  {/* Quoted Value */}
-                  <div>
-                      <label className="text-xs font-semibold text-gray-600 block mb-1">Quoted Value</label>
-                      {editingFinancial === 'quoted' ? (
-                          <div className="flex gap-2">
-                               <div className="relative flex-1">
-                                   <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"/>
-                                   <input 
-                                      type="number" 
-                                      value={tempFinancialValue}
-                                      onChange={(e) => setTempFinancialValue(e.target.value)}
-                                      className="w-full pl-8 pr-3 py-2 bg-[#f3f0e8] border border-brand-orange rounded-lg focus:outline-none text-sm font-medium"
-                                      autoFocus
-                                   />
-                               </div>
-                               <button onClick={saveFinancial} className="bg-brand-orange text-white px-3 py-1 rounded-lg text-sm font-bold hover:bg-orange-700">Save</button>
-                               <button onClick={() => setEditingFinancial(null)} className="bg-gray-200 text-gray-700 px-3 py-1 rounded-lg text-sm font-bold hover:bg-gray-300">Cancel</button>
-                          </div>
-                      ) : (
-                          <div 
-                            className="bg-[#e5dfd2] rounded-lg p-3 text-sm font-medium text-gray-800 cursor-pointer hover:bg-beige-300 transition-colors flex items-center gap-2"
-                            onClick={() => startEditingFinancial('quoted')}
-                          >
-                             {localLead.quotedValue ? `$${localLead.quotedValue.toLocaleString()}` : 'Click to add quoted value'}
-                          </div>
-                      )}
-                  </div>
-
-                  {/* Job Value */}
-                  <div>
-                      <label className="text-xs font-semibold text-gray-600 block mb-1">Job Value</label>
-                      {editingFinancial === 'job' ? (
-                           <div className="flex gap-2">
-                               <div className="relative flex-1">
-                                   <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"/>
-                                   <input 
-                                      type="number" 
-                                      value={tempFinancialValue}
-                                      onChange={(e) => setTempFinancialValue(e.target.value)}
-                                      className="w-full pl-8 pr-3 py-2 bg-[#f3f0e8] border border-brand-orange rounded-lg focus:outline-none text-sm font-medium"
-                                      autoFocus
-                                   />
-                               </div>
-                               <button onClick={saveFinancial} className="bg-brand-orange text-white px-3 py-1 rounded-lg text-sm font-bold hover:bg-orange-700">Save</button>
-                               <button onClick={() => setEditingFinancial(null)} className="bg-gray-200 text-gray-700 px-3 py-1 rounded-lg text-sm font-bold hover:bg-gray-300">Cancel</button>
-                          </div>
-                      ) : (
-                          <div 
-                            className="bg-[#e5dfd2] rounded-lg p-3 text-sm font-medium text-gray-800 cursor-pointer hover:bg-beige-300 transition-colors flex items-center gap-2"
-                            onClick={() => startEditingFinancial('job')}
-                          >
-                             {localLead.jobValue ? `$${localLead.jobValue.toLocaleString()}` : 'Click to add job value'}
-                          </div>
-                      )}
-                  </div>
-              </div>
-           </div>
-      </div>
-
-      {/* --- NOTES --- */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden mb-6">
-           <div className="p-5">
-              <h3 className="font-bold text-gray-800 mb-4">Notes</h3>
-              <div className="bg-[#e5dfd2]/50 p-4 rounded-lg mb-4">
-                  <textarea 
-                      placeholder="Add a note..." 
-                      value={newNote}
-                      onChange={(e) => setNewNote(e.target.value)}
-                      className="w-full bg-transparent border-none focus:outline-none text-sm text-gray-800 placeholder-gray-500 resize-none h-20"
-                  />
-              </div>
-              <button 
-                onClick={handleAddNote}
-                disabled={savingNote}
-                className="w-full bg-[#D95D39] hover:bg-orange-700 text-white font-bold py-2.5 rounded-lg transition-colors flex items-center justify-center gap-2 mb-6 disabled:opacity-70"
-              >
-                  {savingNote ? 'Saving...' : <><Plus size={16}/> Add Note</>}
-              </button>
-
-              <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
-                  {localLead.notesList && localLead.notesList.map(note => (
-                      <div key={note.id} className="bg-[#e5dfd2] p-4 rounded-lg animate-in fade-in slide-in-from-top-1">
-                          <p className="text-sm text-gray-800 mb-2 whitespace-pre-wrap">{note.text}</p>
-                          <div className="text-xs text-gray-500 flex justify-between">
-                              <span>{note.author || 'User'}</span>
-                              <span>{new Date(note.date).toLocaleString()}</span>
-                          </div>
+          <AccordionSection id="playbook" title="Playbook Vente & Scripts" icon={<BookOpen size={20} className="text-brand-purple" />} isOpen={sectionsOpen.playbook}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="bg-purple-50 p-5 rounded-2xl border border-purple-100">
+                      <h4 className="font-bold text-purple-900 mb-3 flex items-center gap-2"><Phone size={16}/> Script d'Appel</h4>
+                      <div className="text-sm text-purple-800/80 italic leading-relaxed mb-4">
+                        "Bonjour {localLead.name}, je vous contacte suite à votre demande pour {localLead.service || 'votre projet'}. Nous sommes spécialisés dans {crmSubtitle}... Avez-vous 2 minutes pour discuter de vos délais ?"
                       </div>
+                      <button onClick={() => { navigator.clipboard.writeText(`Bonjour ${localLead.name}, je vous contacte suite à votre demande pour ${localLead.service || 'votre projet'}.`); showToast("Copié !", "success"); }} className="bg-white text-purple-700 px-4 py-2 rounded-xl text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-2">
+                        <Copy size={14}/> Copier Script
+                      </button>
+                  </div>
+                  <div className="bg-orange-50 p-5 rounded-2xl border border-orange-100">
+                      <h4 className="font-bold text-orange-900 mb-3 flex items-center gap-2"><MessageSquare size={16}/> Script SMS</h4>
+                      <div className="text-sm text-orange-800/80 italic leading-relaxed mb-4">
+                        "Bonjour {localLead.name}, c'est l'équipe de {crmTitle}. J'ai essayé de vous joindre pour votre projet. Quand seriez-vous disponible pour un court appel ?"
+                      </div>
+                      <button onClick={() => { navigator.clipboard.writeText(`Bonjour ${localLead.name}, c'est l'équipe de ${crmTitle}. J'ai essayé de vous joindre pour votre projet.`); showToast("Copié !", "success"); }} className="bg-white text-orange-700 px-4 py-2 rounded-xl text-xs font-bold shadow-sm hover:shadow-md transition-all flex items-center gap-2">
+                        <Copy size={14}/> Copier SMS
+                      </button>
+                  </div>
+              </div>
+          </AccordionSection>
+
+          <AccordionSection id="financials" title="Finance & Opportunité" icon={<TrendingUp size={20} className="text-brand-green" />} isOpen={sectionsOpen.financials}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {[
+                      { label: 'Valeur Devis (Quoted)', key: 'quotedValue', val: localLead.quotedValue },
+                      { label: 'Valeur Projet (Job)', key: 'jobValue', val: localLead.jobValue }
+                  ].map(field => (
+                    <div key={field.key} className="bg-beige-50 rounded-2xl p-5 border border-beige-200">
+                        {editingField === field.key ? (
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1">
+                                    <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input type="number" value={tempFieldValue} onChange={e => setTempFieldValue(e.target.value)} className="w-full bg-white border-2 border-brand-orange rounded-xl pl-9 pr-4 py-3 font-bold text-gray-800 outline-none" autoFocus />
+                                </div>
+                                <button onClick={saveField} className="bg-brand-orange text-white p-3 rounded-xl"><Check size={20}/></button>
+                            </div>
+                        ) : (
+                            <div onClick={() => startEditing(field.key, field.val)} className="flex justify-between items-center cursor-pointer group">
+                                <div>
+                                    <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{field.label}</div>
+                                    <div className="text-2xl font-bold text-gray-900">${(field.val || 0).toLocaleString()}</div>
+                                </div>
+                                <div className="p-3 bg-white rounded-xl text-brand-orange border border-beige-300 opacity-60 group-hover:opacity-100 transition-opacity"><Edit2 size={18}/></div>
+                            </div>
+                        )}
+                    </div>
                   ))}
-                  {(!localLead.notesList || localLead.notesList.length === 0) && (
-                      <div className="text-center text-gray-400 text-sm py-2">No notes yet.</div>
-                  )}
               </div>
-           </div>
-      </div>
+          </AccordionSection>
 
-      {/* --- PHOTOS --- */}
-      <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden mb-6">
-           <div className="p-5">
-              <h3 className="font-bold text-gray-800 mb-4">Photos</h3>
-              
-              <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  className="hidden" 
-                  accept="image/*"
-                  onChange={handleFileSelect}
-              />
-              
-              <div 
-                  onClick={() => fileInputRef.current?.click()}
-                  className="bg-[#e5dfd2] rounded-lg p-4 text-sm font-medium text-gray-800 flex flex-col items-center justify-center gap-2 cursor-pointer h-32 hover:bg-beige-300 transition-colors border-2 border-dashed border-gray-400/20 mb-4"
-              >
-                  <Upload size={24} className="text-gray-500"/>
-                  <div><span className="font-bold">Choose File</span> or drag and drop</div>
-                  <div className="text-xs text-gray-500">JPG, PNG up to 5MB</div>
-              </div>
-
-              {localLead.photos && localLead.photos.length > 0 && (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                      {localLead.photos.map(photo => (
-                          <div key={photo.id} className="relative group rounded-lg overflow-hidden border border-gray-200 aspect-square bg-gray-100">
-                              <img src={photo.url} alt={photo.name} className="w-full h-full object-cover" />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2">
-                                  <p className="text-white text-xs truncate w-full">{photo.name}</p>
+          <AccordionSection id="notes" title={t.notes} icon={<MessageSquare size={20} className="text-brand-blue" />} isOpen={sectionsOpen.notes}>
+              <div className="space-y-5">
+                  <div className="bg-beige-50 p-5 rounded-2xl border border-beige-200">
+                      <textarea 
+                        placeholder="Écrire une nouvelle note..." 
+                        value={newNote} 
+                        onChange={(e) => setNewNote(e.target.value)} 
+                        className="w-full bg-transparent border-none focus:outline-none text-base text-gray-800 font-bold resize-none min-h-[100px]" 
+                      />
+                      <div className="flex justify-end mt-3">
+                          <button 
+                            onClick={handleAddNote} 
+                            disabled={savingNote || !newNote.trim()}
+                            className="bg-brand-orange text-white px-8 py-2.5 rounded-xl font-bold shadow-md hover:bg-orange-700 transition-all disabled:opacity-50"
+                          >
+                              {savingNote ? <Loader2 className="animate-spin" size={18}/> : "Publier"}
+                          </button>
+                      </div>
+                  </div>
+                  <div className="space-y-4">
+                      {localLead.notesList && localLead.notesList.map(note => (
+                          <div key={note.id} className="bg-white p-5 rounded-2xl border border-beige-200 shadow-sm relative group">
+                              <p className="text-base text-gray-800 font-bold whitespace-pre-wrap leading-relaxed">{note.text}</p>
+                              <div className="flex items-center gap-3 mt-4 text-[11px] text-gray-400 font-bold border-t border-beige-50 pt-3">
+                                  <Clock size={12} /> {note.date ? new Date(note.date).toLocaleString() : 'N/A'} • {note.author || 'User'}
                               </div>
                           </div>
                       ))}
+                      {(!localLead.notesList || localLead.notesList.length === 0) && (
+                          <div className="text-center py-10 text-gray-400 font-medium italic">Aucune note pour le moment.</div>
+                      )}
                   </div>
-              )}
-           </div>
-      </div>
-
-       {/* --- ACTIVITY TIMELINE --- */}
-       <div className="bg-[#fcfbf9] rounded-xl border border-beige-300 overflow-hidden mb-6">
-           <button onClick={() => toggleSection('activity')} className="w-full flex justify-between items-center p-5 hover:bg-gray-50 transition-colors">
-              <h3 className="font-bold text-gray-800">Activity Timeline</h3>
-              {sectionsOpen.activity ? <ChevronUp size={20} className="text-gray-500"/> : <ChevronDown size={20} className="text-gray-500"/>}
-          </button>
-          
-          {sectionsOpen.activity && (
-              <div className="p-6 border-t border-beige-300 bg-white">
-                 <div className="relative border-l-2 border-gray-200 pl-4 space-y-6">
-                     <div className="relative">
-                         <div className="absolute -left-[21px] top-0 bg-green-500 w-3 h-3 rounded-full border-2 border-white"></div>
-                         <p className="text-sm font-bold text-gray-800">Lead Created</p>
-                         <p className="text-xs text-gray-500">{new Date(localLead.createdAt).toLocaleString()}</p>
-                     </div>
-                     {localLead.nextFollowUp && (
-                         <div className="relative">
-                             <div className="absolute -left-[21px] top-0 bg-brand-orange w-3 h-3 rounded-full border-2 border-white"></div>
-                             <p className="text-sm font-bold text-gray-800">Next Follow Up</p>
-                             <p className="text-xs text-gray-500">{new Date(localLead.nextFollowUp).toLocaleString()}</p>
-                         </div>
-                     )}
-                 </div>
               </div>
-          )}
+          </AccordionSection>
+
+          <AccordionSection id="photos" title="Photos & Documents" icon={<Camera size={20} className="text-brand-purple" />} isOpen={sectionsOpen.photos}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                  <button onClick={() => fileInputRef.current?.click()} className="aspect-square bg-beige-50 border-2 border-dashed border-beige-300 rounded-2xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-brand-orange hover:text-brand-orange transition-all group">
+                      <div className="p-3 bg-white rounded-full group-hover:scale-110 transition-transform"><Plus size={24}/></div>
+                      <span className="text-xs font-bold uppercase tracking-widest">Ajouter</span>
+                  </button>
+                  {localLead.photos && localLead.photos.map(photo => (
+                      <div key={photo.id} className="aspect-square bg-gray-100 rounded-2xl overflow-hidden relative group">
+                          <img src={photo.url} alt={photo.name} className="w-full h-full object-cover" />
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+                              <button className="p-2 bg-white rounded-lg text-gray-800"><Copy size={16}/></button>
+                              <button className="p-2 bg-red-500 rounded-lg text-white"><Trash2 size={16}/></button>
+                          </div>
+                      </div>
+                  ))}
+              </div>
+              <input type="file" ref={fileInputRef} className="hidden" accept="image/*" multiple />
+          </AccordionSection>
+
+          <AccordionSection id="activity" title="Journal d'Activité" icon={<Activity size={20} className="text-gray-500" />} isOpen={sectionsOpen.activity}>
+              <div className="relative pl-8 space-y-8 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-beige-200">
+                  {localLead.activityLog && localLead.activityLog.map((item: ActivityItem) => (
+                      <div key={item.id} className="relative">
+                          <div className={`absolute -left-[31px] p-1.5 rounded-full border-2 border-white shadow-sm
+                              ${item.type === 'status' ? 'bg-brand-blue' : 
+                                item.type === 'call' ? 'bg-brand-orange' : 
+                                item.type === 'email' ? 'bg-brand-purple' : 'bg-gray-400'} text-white
+                          `}>
+                              {item.type === 'status' ? <Layout size={12}/> : 
+                               item.type === 'call' ? <Phone size={12}/> : 
+                               item.type === 'email' ? <Mail size={12}/> : <Check size={12}/>}
+                          </div>
+                          <div className="font-bold text-gray-800 text-sm">{item.title}</div>
+                          {item.description && <div className="text-xs text-gray-500 mt-1">{item.description}</div>}
+                          <div className="text-[10px] text-gray-400 mt-1 font-bold">{timeAgo(item.date)}</div>
+                      </div>
+                  ))}
+                  {(!localLead.activityLog || localLead.activityLog.length === 0) && (
+                      <div className="text-center py-5 text-gray-400 italic">L'historique est vide.</div>
+                  )}
+              </div>
+          </AccordionSection>
       </div>
 
-      {/* Delete Button at bottom */}
-      <button onClick={handleDeleteLead} className="w-full bg-red-500/90 hover:bg-red-600 text-white font-bold py-3 rounded-xl transition-colors shadow-sm">
-          Delete Lead
-      </button>
+      <div className="mt-12 flex justify-center">
+          <button 
+            onClick={() => {
+                setConfirmModal({
+                    isOpen: true,
+                    title: 'Supprimer ce Lead ?',
+                    message: 'Cette action est irréversible. Toutes les notes et fichiers associés seront perdus.',
+                    onConfirm: async () => {
+                        await supabase.from('leads').delete().eq('id', localLead.id);
+                        onDelete(localLead.id);
+                        onBack();
+                    }
+                });
+            }} 
+            className="flex items-center gap-2 text-red-400 hover:text-red-600 font-bold transition-colors py-4 px-8 rounded-2xl hover:bg-red-50"
+          >
+              <Trash2 size={20}/>
+              {t.delete} Définitivement
+          </button>
+      </div>
 
       <EstimatorModal 
           isOpen={isEstimatorOpen} 
           onClose={() => setIsEstimatorOpen(false)} 
-          onGenerate={handleEstimatorResult} 
+          onGenerate={handleEstimateGenerated} 
       />
-
+      <ConfirmModal 
+        isOpen={confirmModal.isOpen}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        onConfirm={confirmModal.onConfirm}
+        onClose={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
+        confirmText={t.delete}
+        cancelText={t.cancel}
+        variant="danger"
+      />
+      <Toast isVisible={toast.isVisible} message={toast.message} type={toast.type} onClose={() => setToast({...toast, isVisible: false})} />
     </div>
   );
 };

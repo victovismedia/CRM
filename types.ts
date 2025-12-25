@@ -1,6 +1,5 @@
 
 export type LeadStatus = string; 
-// was strict union, now string to allow dynamic statuses from settings
 
 export type Priority = 'High' | 'Medium' | 'Low';
 
@@ -69,7 +68,7 @@ export interface Lead {
   user_id?: string;
   name: string;
   status: LeadStatus;
-  pipeline_id?: string; // Links to a specific Project Pipeline
+  pipeline_id?: string; 
   priority: Priority;
   lastContacted: string;
   age: string;
@@ -82,6 +81,10 @@ export interface Lead {
   value?: number;
   notes?: string;
   
+  // Marketing / External Data
+  campaign_name?: string;
+  form_name?: string;
+
   // Extended Details
   address?: string;
   service?: string;
@@ -94,13 +97,13 @@ export interface Lead {
   // Project Management Specifics
   materials?: Material[];
   installationDate?: string;
-  installationTeam?: string; // ID of the team
+  installationTeam?: string; 
   visitDate?: string;
   projectStart?: string;
   projectEnd?: string;
   
   // Sales Pipeline Specifics
-  nextFollowUp?: string; // New field
+  nextFollowUp?: string; 
 
   notesList?: Note[];
   photos?: Photo[];
@@ -120,20 +123,28 @@ export interface ProjectPipeline {
     stages: PipelineStageConfig[];
 }
 
+export interface ProjectCatalogItem {
+    id: string;
+    name: string;
+    description?: string;
+    default_value?: number;
+    stages: PipelineStageConfig[];
+}
+
 export interface TeamMember {
     id: string;
     name: string;
-    memberIds: string[]; // IDs of profiles assigned to this team
+    memberIds: string[]; 
 }
 
 export interface UserPermissions {
-    admin: boolean; // Can access Partner Management & General Settings
-    pipeline: boolean; // Can access Sales Pipeline
-    projects: boolean; // Can access Projects
+    admin: boolean; 
+    pipeline: boolean; 
+    projects: boolean; 
     stock: boolean;
     billing: boolean;
     calendar: boolean;
-    team_settings: boolean; // Specific access to Team Settings without General Settings
+    team_settings: boolean; 
 }
 
 export interface UserProfile {
@@ -143,29 +154,32 @@ export interface UserProfile {
     role: string;
     permissions?: UserPermissions;
     created_at?: string;
-    temp_password?: string; // ONLY for admin display
+    temp_password?: string; 
 }
 
-// Global Branding (Shared)
 export interface GlobalSettings {
     id: string;
     crm_title: string;
     crm_subtitle: string;
+    language?: 'en' | 'fr';
 }
 
-// User Specific Config (Private)
 export interface AppSettings {
   id: string;
   user_id?: string;
   fb_page_access_token?: string;
   fb_pixel_id?: string;
   fb_app_id?: string;
+  google_sheet_url?: string;
+  auto_sync_enabled?: boolean;
+  last_sync_at?: string;
   updated_at?: string;
+  language?: 'en' | 'fr';
   
-  // User Private Settings
   team_members?: TeamMember[]; 
-  pipeline_config?: PipelineStageConfig[]; // Sales Pipeline
-  project_pipelines?: ProjectPipeline[]; // Multiple Project Pipelines
+  pipeline_config?: PipelineStageConfig[]; 
+  project_pipelines?: ProjectPipeline[]; 
+  project_catalog?: ProjectCatalogItem[];
 }
 
 export interface StatCardProps {

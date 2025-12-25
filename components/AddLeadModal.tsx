@@ -8,9 +8,10 @@ interface AddLeadModalProps {
   onClose: () => void;
   onAdd: (lead: Omit<Lead, 'id' | 'rating' | 'lastContacted' | 'age' | 'createdAt'>) => void;
   defaultStatus?: LeadStatus;
+  t: any;
 }
 
-export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onAdd, defaultStatus = 'New' }) => {
+export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onAdd, defaultStatus = 'New', t }) => {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
@@ -53,7 +54,9 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div className="bg-[#fcfbf9] rounded-xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
         <div className="flex justify-between items-center px-6 py-4 border-b border-beige-300">
-          <h2 className="text-xl font-semibold text-gray-800">Add New {defaultStatus.startsWith('S') ? 'Project' : 'Lead'}</h2>
+          <h2 className="text-xl font-semibold text-gray-800">
+            {defaultStatus.startsWith('S') ? t.add_new_project : t.add_new_lead}
+          </h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
             <X size={20} />
           </button>
@@ -61,7 +64,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t.full_name} *</label>
             <input
               type="text"
               name="name"
@@ -75,7 +78,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Phone *</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{t.phone} *</label>
               <input
                 type="tel"
                 name="phone"
@@ -87,7 +90,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
               />
             </div>
             <div>
-               <label className="block text-sm font-medium text-gray-700 mb-1">Value ($)</label>
+               <label className="block text-sm font-medium text-gray-700 mb-1">{t.value}</label>
                <div className="relative">
                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                    <DollarSign size={14} className="text-gray-500" />
@@ -105,7 +108,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t.email}</label>
             <input
               type="email"
               name="email"
@@ -118,7 +121,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{t.city}</label>
               <input
                 type="text"
                 name="city"
@@ -130,7 +133,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Source</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">{t.source}</label>
               <input
                 type="text"
                 name="source"
@@ -143,7 +146,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{t.priority}</label>
             <div className="relative">
               <select
                 name="priority"
@@ -167,13 +170,13 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose, onA
               onClick={onClose}
               className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
             >
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="submit"
               className="px-6 py-2 text-sm font-medium text-white bg-brand-orange rounded-md hover:bg-orange-700 transition-colors shadow-sm"
             >
-              Add {defaultStatus.startsWith('S') ? 'Project' : 'Lead'}
+              {t.save}
             </button>
           </div>
         </form>
