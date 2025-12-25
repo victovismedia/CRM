@@ -114,8 +114,8 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
             if (globalData.crm_title) setCrmTitle(globalData.crm_title);
             if (globalData.crm_subtitle) setCrmSubtitle(globalData.crm_subtitle);
             if (globalData.language) {
-              setSelectedLang(globalData.language);
-              setCurrentLang(globalData.language);
+              setSelectedLang(globalData.language as Language);
+              setCurrentLang(globalData.language as Language);
               localStorage.setItem('crm_language', globalData.language);
             }
          }
@@ -130,6 +130,13 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                 .maybeSingle();
             
             if (data) {
+               // Update local language preference if set in user profile
+               if (data.language) {
+                 setSelectedLang(data.language as Language);
+                 setCurrentLang(data.language as Language);
+                 localStorage.setItem('crm_language', data.language);
+               }
+
                if (data.project_pipelines && Array.isArray(data.project_pipelines) && data.project_pipelines.length > 0) {
                    setSalesPipelines(data.project_pipelines);
                    setActivePipelineId(data.project_pipelines[0].id);
@@ -189,8 +196,6 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
               }
               localStorage.setItem('crm_title', crmTitle);
               localStorage.setItem('crm_subtitle', crmSubtitle);
-              localStorage.setItem('crm_language', selectedLang); // Crucial for refresh persistence
-              setCurrentLang(selectedLang);
           }
 
           if (user) {
@@ -199,15 +204,20 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                   project_pipelines: salesPipelines,
                   project_catalog: projectCatalog,
                   team_members: teams,
+                  language: selectedLang, // Persist user's language choice
                   updated_at: new Date().toISOString()
               };
               const { error } = await supabase.from('app_settings').upsert(localPayload, { onConflict: 'user_id' });
               if (error) throw error;
+              
+              // Immediate local state and storage sync
+              localStorage.setItem('crm_language', selectedLang);
+              setCurrentLang(selectedLang);
           }
           
           setMessage({ 
             type: 'success', 
-            text: currentLang === 'fr' ? 'Paramètres enregistrés avec succès !' : 'Settings saved successfully!' 
+            text: selectedLang === 'fr' ? 'Paramètres enregistrés avec succès !' : 'Settings saved successfully!' 
           });
           
           setTimeout(() => setMessage(null), 4000);
@@ -215,7 +225,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
           console.error("Save error:", err);
           setMessage({ 
             type: 'error', 
-            text: currentLang === 'fr' ? 'Échec de l\'enregistrement : ' + err.message : 'Failed to save: ' + err.message 
+            text: selectedLang === 'fr' ? 'Échec de l\'enregistrement : ' + err.message : 'Failed to save: ' + err.message 
           });
       } finally {
           setSaving(false);
@@ -308,7 +318,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
             className={`px-8 py-3 rounded-xl font-bold shadow-lg transition-all flex items-center gap-2 ${saving ? 'bg-gray-400 cursor-not-allowed' : 'bg-brand-orange text-white shadow-orange-500/20 hover:bg-orange-700'}`}
         >
             {saving ? <Loader2 className="animate-spin" size={18}/> : <Save size={18}/>}
-            {saving ? (currentLang === 'fr' ? 'Enregistrement...' : 'Saving...') : t.save_changes}
+            {saving ? (selectedLang === 'fr' ? 'Enregistrement...' : 'Saving...') : t.save_changes}
         </button>
       </div>
 
@@ -387,11 +397,11 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                   <div className="lg:col-span-3">
                       {activeSalesPipeline ? (
                           <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm">
-                              <div className="flex justify-between items-center mb-8 pb-4 border-b border-beige-200"><div><label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-1">{t.editing_pipeline}</label><h2 className="text-2xl font-bold text-gray-800">{activeSalesPipeline.name}</h2></div><button onClick={() => openDeleteConfirm(t.delete + ' ' + activeSalesPipeline.name, currentLang === 'fr' ? 'Êtes-vous sûr de vouloir supprimer ce pipeline ?' : 'Are you sure you want to delete this pipeline?', () => { setSalesPipelines(prev => (prev || []).filter(p => p.id !== activeSalesPipeline.id)); setActivePipelineId(null); })} className="bg-red-50 text-red-500 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"><Trash2 size={16}/> {t.delete}</button></div>
+                              <div className="flex justify-between items-center mb-8 pb-4 border-b border-beige-200"><div><label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-1">{t.editing_pipeline}</label><h2 className="text-2xl font-bold text-gray-800">{activeSalesPipeline.name}</h2></div><button onClick={() => openDeleteConfirm(t.delete + ' ' + activeSalesPipeline.name, selectedLang === 'fr' ? 'Êtes-vous sûr de vouloir supprimer ce pipeline ?' : 'Are you sure you want to delete this pipeline?', () => { setSalesPipelines(prev => (prev || []).filter(p => p.id !== activeSalesPipeline.id)); setActivePipelineId(null); })} className="bg-red-50 text-red-500 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"><Trash2 size={16}/> {t.delete}</button></div>
                               <div className="space-y-6">
                                   <div className="flex justify-between items-center"><h3 className="font-bold text-gray-700 flex items-center gap-2"><List size={18} className="text-brand-orange"/> Stages Flow</h3><button onClick={() => setSalesPipelines(prev => (prev || []).map(p => p.id === activeSalesPipeline.id ? { ...p, stages: [...(p.stages || []), { id: `S-${Date.now()}`, label: 'New Stage', color: 'bg-gray-500' }] } : p))} className="bg-gray-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"><Plus size={14}/>{t.add_stage}</button></div>
                                   <div className="space-y-3">{(activeSalesPipeline.stages || []).map((stage, idx) => (
-                                      <div key={stage.id} className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-beige-200 shadow-sm group hover:border-brand-orange/30 transition-all"><div className={`w-10 h-10 rounded-xl ${stage.color} shrink-0 flex items-center justify-center font-bold text-white text-xs shadow-inner`}>{idx + 1}</div><div className="flex-1"><label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Stage Name</label><input value={stage.label} onChange={(e) => updateStageLabel(false, activeSalesPipeline.id, stage.id, e.target.value)} className="w-full bg-transparent border-none text-sm font-bold text-gray-800 focus:outline-none" /></div><div className="flex gap-1.5 p-1 bg-beige-50 rounded-lg">{AVAILABLE_COLORS.map(c => (<button key={c.name} onClick={() => updateStageColor(false, activeSalesPipeline.id, stage.id, c.value)} className={`w-5 h-5 rounded-md border-2 transition-all ${c.value} ${stage.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent opacity-40 hover:opacity-100'}`}></button>))}</div><button onClick={() => openDeleteConfirm(t.delete + ' ' + stage.label, currentLang === 'fr' ? 'Supprimer cette étape ?' : 'Delete this stage?', () => setSalesPipelines(prev => (prev || []).map(p => p.id === activeSalesPipeline.id ? { ...p, stages: (p.stages || []).filter(s => s.id !== stage.id) } : p)))} className="text-gray-300 hover:text-red-500 p-2 transition-colors"><Trash2 size={16}/></button></div>
+                                      <div key={stage.id} className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-beige-200 shadow-sm group hover:border-brand-orange/30 transition-all"><div className={`w-10 h-10 rounded-xl ${stage.color} shrink-0 flex items-center justify-center font-bold text-white text-xs shadow-inner`}>{idx + 1}</div><div className="flex-1"><label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Stage Name</label><input value={stage.label} onChange={(e) => updateStageLabel(false, activeSalesPipeline.id, stage.id, e.target.value)} className="w-full bg-transparent border-none text-sm font-bold text-gray-800 focus:outline-none" /></div><div className="flex gap-1.5 p-1 bg-beige-50 rounded-lg">{AVAILABLE_COLORS.map(c => (<button key={c.name} onClick={() => updateStageColor(false, activeSalesPipeline.id, stage.id, c.value)} className={`w-5 h-5 rounded-md border-2 transition-all ${c.value} ${stage.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent opacity-40 hover:opacity-100'}`}></button>))}</div><button onClick={() => openDeleteConfirm(t.delete + ' ' + stage.label, selectedLang === 'fr' ? 'Supprimer cette étape ?' : 'Delete this stage?', () => setSalesPipelines(prev => (prev || []).map(p => p.id === activeSalesPipeline.id ? { ...p, stages: (p.stages || []).filter(s => s.id !== stage.id) } : p)))} className="text-gray-300 hover:text-red-500 p-2 transition-colors"><Trash2 size={16}/></button></div>
                                   ))}</div>
                               </div>
                           </div>
@@ -416,11 +426,11 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                   <div className="lg:col-span-3">
                       {activeCatalogItem ? (
                           <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm">
-                              <div className="flex justify-between items-center mb-8 pb-4 border-b border-beige-200"><div><label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-1">{t.editing_project_workflow}</label><h2 className="text-2xl font-bold text-gray-800">{activeCatalogItem.name}</h2></div><button onClick={() => openDeleteConfirm(t.delete + ' ' + activeCatalogItem.name, currentLang === 'fr' ? 'Supprimer ce type de projet ?' : 'Delete this project type?', () => { setProjectCatalog(prev => (prev || []).filter(i => i.id !== activeCatalogItem.id)); setActiveCatalogItemId(null); })} className="bg-red-50 text-red-500 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"><Trash2 size={16}/> {t.delete}</button></div>
+                              <div className="flex justify-between items-center mb-8 pb-4 border-b border-beige-200"><div><label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-none mb-1">{t.editing_project_workflow}</label><h2 className="text-2xl font-bold text-gray-800">{activeCatalogItem.name}</h2></div><button onClick={() => openDeleteConfirm(t.delete + ' ' + activeCatalogItem.name, selectedLang === 'fr' ? 'Supprimer ce type de projet ?' : 'Delete this project type?', () => { setProjectCatalog(prev => (prev || []).filter(i => i.id !== activeCatalogItem.id)); setActiveCatalogItemId(null); })} className="bg-red-50 text-red-500 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"><Trash2 size={16}/> {t.delete}</button></div>
                               <div className="space-y-6">
                                   <div className="flex justify-between items-center"><h3 className="font-bold text-gray-700 flex items-center gap-2"><Hammer size={18} className="text-brand-orange"/> Workflow Stages</h3><button onClick={() => setProjectCatalog(prev => (prev || []).map(p => p.id === activeCatalogItem.id ? { ...p, stages: [...(p.stages || []), { id: `S-${Date.now()}`, label: 'New Stage', color: 'bg-gray-500' }] } : p))} className="bg-gray-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2"><Plus size={14}/>{t.add_stage}</button></div>
                                   <div className="space-y-3">{(activeCatalogItem.stages || []).map((stage, idx) => (
-                                      <div key={stage.id} className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-beige-200 shadow-sm group hover:border-brand-orange/30 transition-all"><div className={`w-10 h-10 rounded-xl ${stage.color} shrink-0 flex items-center justify-center font-bold text-white text-xs shadow-inner`}>{idx}</div><div className="flex-1"><label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Workflow Step</label><input value={stage.label} onChange={(e) => updateStageLabel(true, activeCatalogItem.id, stage.id, e.target.value)} className="w-full bg-transparent border-none text-sm font-bold text-gray-800 focus:outline-none" /></div><div className="flex gap-1.5 p-1 bg-beige-50 rounded-lg">{AVAILABLE_COLORS.map(c => (<button key={c.name} onClick={() => updateStageColor(true, activeCatalogItem.id, stage.id, c.value)} className={`w-5 h-5 rounded-md border-2 transition-all ${c.value} ${stage.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent opacity-40 hover:opacity-100'}`}></button>))}</div><button onClick={() => openDeleteConfirm(t.delete + ' ' + stage.label, currentLang === 'fr' ? 'Supprimer cette étape ?' : 'Delete this step?', () => setProjectCatalog(prev => (prev || []).map(p => p.id === activeCatalogItem.id ? { ...p, stages: (p.stages || []).filter(s => s.id !== stage.id) } : p)))} className="text-gray-300 hover:text-red-500 p-2 transition-colors"><Trash2 size={16}/></button></div>
+                                      <div key={stage.id} className="flex items-center gap-4 bg-white p-4 rounded-2xl border border-beige-200 shadow-sm group hover:border-brand-orange/30 transition-all"><div className={`w-10 h-10 rounded-xl ${stage.color} shrink-0 flex items-center justify-center font-bold text-white text-xs shadow-inner`}>{idx}</div><div className="flex-1"><label className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-0.5">Workflow Step</label><input value={stage.label} onChange={(e) => updateStageLabel(true, activeCatalogItem.id, stage.id, e.target.value)} className="w-full bg-transparent border-none text-sm font-bold text-gray-800 focus:outline-none" /></div><div className="flex gap-1.5 p-1 bg-beige-50 rounded-lg">{AVAILABLE_COLORS.map(c => (<button key={c.name} onClick={() => updateStageColor(true, activeCatalogItem.id, stage.id, c.value)} className={`w-5 h-5 rounded-md border-2 transition-all ${c.value} ${stage.color === c.value ? 'border-gray-800 scale-110' : 'border-transparent opacity-40 hover:opacity-100'}`}></button>))}</div><button onClick={() => openDeleteConfirm(t.delete + ' ' + stage.label, selectedLang === 'fr' ? 'Supprimer cette étape ?' : 'Delete this step?', () => setProjectCatalog(prev => (prev || []).map(p => p.id === activeCatalogItem.id ? { ...p, stages: (p.stages || []).filter(s => s.id !== stage.id) } : p)))} className="text-gray-300 hover:text-red-500 p-2 transition-colors"><Trash2 size={16}/></button></div>
                                   ))}</div>
                               </div>
                           </div>
@@ -434,7 +444,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                   <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Users className="text-brand-orange" size={20}/> {t.team_partners}</h3><button onClick={() => setIsAddingTeam(true)} className="bg-gray-900 text-white px-6 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg"><Plus size={18}/> {t.new_team}</button></div>
                   {isAddingTeam && (<div className="bg-white p-6 rounded-2xl border border-brand-orange/30 space-y-4 shadow-xl animate-in zoom-in-95"><div className="flex justify-between items-center"><label className="text-xs font-bold text-gray-400 uppercase tracking-widest">{t.create_team}</label><button onClick={() => setIsAddingTeam(false)}><X size={18} className="text-gray-400"/></button></div><input autoFocus value={newTeamName} onChange={e => setNewTeamName(e.target.value)} placeholder={t.team_name_placeholder} className="w-full p-4 rounded-xl border border-beige-300 bg-gray-50 text-gray-800 font-bold focus:ring-4 focus:ring-brand-orange/10 outline-none" /><div className="flex gap-2 pt-2"><button onClick={handleCreateTeam} className="flex-1 bg-brand-orange text-white py-3 rounded-xl font-bold shadow-md hover:bg-orange-700">{t.save}</button><button onClick={() => setIsAddingTeam(false)} className="flex-1 bg-gray-100 text-gray-600 py-3 rounded-xl font-bold">{t.cancel}</button></div></div>)}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">{(teams || []).map(team => (
-                      <div key={team.id} className="bg-white rounded-2xl border border-beige-200 p-6 shadow-sm group hover:border-brand-orange/20 transition-all"><div className="flex justify-between items-center mb-6"><div className="bg-brand-orange/10 p-2 rounded-lg text-brand-orange"><Users size={18}/></div><h4 className="flex-1 mx-3 text-lg font-bold text-gray-800">{team.name}</h4><button onClick={() => openDeleteConfirm(t.delete + ' ' + team.name, currentLang === 'fr' ? 'Supprimer cette équipe ?' : 'Delete this team?', () => setTeams((teams || []).filter(t => t.id !== team.id)))} className="text-gray-300 hover:text-red-500 transition-colors p-2"><Trash2 size={18}/></button></div><div className="space-y-1 max-h-48 overflow-y-auto pr-2 scrollbar-hide">{(availableUsers || []).map(user => (<button key={user.id} onClick={() => toggleMemberInTeam(team.id, user.id)} className={`w-full flex items-center justify-between p-3 rounded-xl text-sm font-bold transition-all ${(team.memberIds || []).includes(user.id) ? 'bg-orange-50 text-brand-orange border border-brand-orange/10' : 'hover:bg-gray-50 text-gray-500'}`}>{user.full_name || user.email}{(team.memberIds || []).includes(user.id) && <div className="bg-brand-orange text-white p-0.5 rounded-full"><Check size={10}/></div>}</button>))}</div></div>
+                      <div key={team.id} className="bg-white rounded-2xl border border-beige-200 p-6 shadow-sm group hover:border-brand-orange/20 transition-all"><div className="flex justify-between items-center mb-6"><div className="bg-brand-orange/10 p-2 rounded-lg text-brand-orange"><Users size={18}/></div><h4 className="flex-1 mx-3 text-lg font-bold text-gray-800">{team.name}</h4><button onClick={() => openDeleteConfirm(t.delete + ' ' + team.name, selectedLang === 'fr' ? 'Supprimer cette équipe ?' : 'Delete this team?', () => setTeams((teams || []).filter(t => t.id !== team.id)))} className="text-gray-300 hover:text-red-500 transition-colors p-2"><Trash2 size={18}/></button></div><div className="space-y-1 max-h-48 overflow-y-auto pr-2 scrollbar-hide">{(availableUsers || []).map(user => (<button key={user.id} onClick={() => toggleMemberInTeam(team.id, user.id)} className={`w-full flex items-center justify-between p-3 rounded-xl text-sm font-bold transition-all ${(team.memberIds || []).includes(user.id) ? 'bg-orange-50 text-brand-orange border border-brand-orange/10' : 'hover:bg-gray-50 text-gray-500'}`}>{user.full_name || user.email}{(team.memberIds || []).includes(user.id) && <div className="bg-brand-orange text-white p-0.5 rounded-full"><Check size={10}/></div>}</button>))}</div></div>
                   ))}</div>
               </div>
           )}

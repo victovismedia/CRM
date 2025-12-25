@@ -179,13 +179,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
 
   const fetchSettings = async (currentUser: any) => {
     try {
+        let dbLanguage: Language | null = null;
         const { data: globalData } = await supabase.from('global_settings').select('*').limit(1).single();
         if (globalData) {
             if (globalData.crm_title) setCrmTitle(globalData.crm_title);
             if (globalData.crm_subtitle) setCrmSubtitle(globalData.crm_subtitle);
             if (globalData.language) {
-                setLanguage(globalData.language);
-                localStorage.setItem('crm_language', globalData.language);
+                dbLanguage = globalData.language as Language;
             }
         }
 
@@ -195,6 +195,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             .maybeSingle();
 
         if (userData) {
+            // User language preference takes priority over global preference
+            if (userData.language) {
+                dbLanguage = userData.language as Language;
+            }
+
             let loadedSalesPipelines = Array.isArray(userData.project_pipelines) ? userData.project_pipelines : [];
             
             const healedSalesPipelines = loadedSalesPipelines.map((p: ProjectPipeline) => {
@@ -254,6 +259,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                 stages: [...DEFAULT_PROJECT_STAGES]
              }]);
              setActiveProjectWorkflowId('default_workflow');
+        }
+
+        // Apply detected language to state and localStorage
+        if (dbLanguage) {
+            setLanguage(dbLanguage);
+            localStorage.setItem('crm_language', dbLanguage);
         }
     } catch (e) {
         console.error("Settings fetch error", e);
