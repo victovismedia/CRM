@@ -16,8 +16,8 @@
             },
             colors: {
               beige: {
-                100: '#f7f5f0',
-                200: '#efebe4', // Main background
+                100: '#fcfbf9',
+                200: '#f4f1ea', // Main background
                 300: '#e5dfd2',
                 400: '#dcd6ca', // Border/Input
               },
@@ -36,6 +36,21 @@
         }
       }
     </script>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      
+      .glass {
+        background: rgba(255, 255, 255, 0.7);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+      }
+      
+      body {
+        background-color: #f4f1ea;
+      }
+    </style>
   <script type="importmap">
 {
   "imports": {
