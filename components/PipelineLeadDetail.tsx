@@ -27,11 +27,9 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
   const [isEstimatorOpen, setIsEstimatorOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
-  // Retrieve CRM branding from localStorage or use defaults
   const crmTitle = localStorage.getItem('crm_title') || 'CRM DecoPro';
   const crmSubtitle = localStorage.getItem('crm_subtitle') || 'Cabinetry & Renovation';
 
-  // UI Feedback states
   const [toast, setToast] = useState<{ message: string; type: ToastType; isVisible: boolean }>({
     message: '',
     type: 'success',
@@ -97,7 +95,6 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
           status: updatedLead.status,
           priority: updatedLead.priority,
           next_follow_up: followUpISO,
-          // Fix: Access notesList property which exists on Lead type, not notes_list
           notes_list: updatedLead.notesList,
           photos: updatedLead.photos,
           quoted_value: updatedLead.quotedValue,
@@ -133,9 +130,12 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
       persistLead(updated, true);
   };
 
-  const handleAttemptChange = (num: number) => {
-      const updated = { ...localLead, callAttempts: num };
+  const handleCallClick = () => {
+      const currentAttempts = localLead.callAttempts || 0;
+      const updated = { ...localLead, callAttempts: currentAttempts + 1 };
       persistLead(updated, true);
+      // Initiate phone call
+      window.location.href = `tel:${localLead.phone}`;
   };
 
   const startEditing = (field: string, value: any) => {
@@ -237,7 +237,6 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
 
   return (
     <div className="max-w-5xl mx-auto p-6 lg:p-10 animate-in fade-in slide-in-from-bottom-4 pb-32">
-      {/* Header */}
       <div className="flex items-center gap-6 mb-8">
         <button onClick={onBack} className="p-2.5 hover:bg-beige-300 rounded-full transition-colors text-gray-500 hover:text-gray-800">
             <ArrowLeft size={24}/>
@@ -297,20 +296,21 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
         </div>
       </div>
 
-      {/* Quick Action Buttons */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
           <div className="bg-white hover:bg-[#fcfbf9] border border-beige-300 rounded-2xl p-6 flex flex-col items-center justify-center gap-3 transition-all hover:shadow-lg group shadow-sm relative">
-              <a href={`tel:${localLead.phone}`} className="flex flex-col items-center gap-3 w-full">
+              <button 
+                onClick={handleCallClick}
+                className="flex flex-col items-center gap-3 w-full outline-none focus:ring-2 focus:ring-brand-blue/20 rounded-xl"
+              >
                 <div className="bg-blue-50 p-4 rounded-full text-brand-blue group-hover:scale-110 transition-transform"><Phone size={28} /></div>
                 <span className="font-bold text-gray-800 text-lg">Appeler</span>
-              </a>
+              </button>
               <div className="flex gap-1.5 mt-2">
                   {[1, 2, 3, 4, 5].map(num => (
-                      <button 
+                      <div 
                         key={num} 
-                        onClick={() => handleAttemptChange(num)}
-                        className={`w-3 h-3 rounded-full transition-all ${num <= (localLead.callAttempts || 0) ? 'bg-brand-blue' : 'bg-gray-200 hover:bg-blue-200'}`} 
-                        title={`${num}ème tentative`}
+                        className={`w-3 h-3 rounded-full transition-all ${num <= (localLead.callAttempts || 0) ? 'bg-brand-blue' : 'bg-gray-200'}`} 
+                        title={num <= (localLead.callAttempts || 0) ? `Tentative ${num} effectuée` : ''}
                       />
                   ))}
               </div>
@@ -326,7 +326,6 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
           </a>
       </div>
 
-      {/* Follow-up Section */}
       <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 mb-8 shadow-sm">
           <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2"><Clock size={22} className="text-brand-orange" /> {t.next_follow_up}</h3>
           <div className="flex flex-col md:flex-row items-center gap-4">
@@ -346,7 +345,6 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
           </div>
       </div>
 
-      {/* Accordions */}
       <div className="space-y-5">
           <AccordionSection id="info" title={t.lead_info} icon={<FileText size={20} className="text-brand-orange" />} isOpen={sectionsOpen.info}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-10">

@@ -1,9 +1,13 @@
 
--- COMPLETE DATABASE SETUP SCRIPT
+-- ==========================================
+-- COMPLETE CRM DECOPRO DATABASE SETUP
+-- ==========================================
 -- Run this entire script in the Supabase SQL Editor.
 
--- ==========================================
--- 1. TABLE CREATION
+-- 1. ENABLE EXTENSIONS
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 2. TABLE CREATION
 -- ==========================================
 
 -- LEADS
@@ -40,12 +44,11 @@ CREATE TABLE IF NOT EXISTS leads (
   documents jsonb DEFAULT '[]'::jsonb,
   pipeline_id text,
   next_follow_up timestamptz,
-  campaign_name text, -- Marketing Info (Added for Sheet Connector)
-  form_name text      -- Marketing Info (Added for Sheet Connector)
+  campaign_name text, -- Marketing Info
+  form_name text      -- Marketing Info
 );
 
--- Remove strict status check constraint entirely to prevent error 23514
--- and allow full flexibility for project-specific workflow stages.
+-- Remove status constraints
 ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_status_check;
 
 -- STOCK
@@ -83,18 +86,18 @@ CREATE TABLE IF NOT EXISTS profiles (
   created_by uuid
 );
 
--- USER SETTINGS (Pipelines & Teams - Private per User)
+-- USER SETTINGS
 CREATE TABLE IF NOT EXISTS app_settings (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
-  user_id uuid DEFAULT auth.uid() UNIQUE, -- Unique constraint is critical for persistence upsert
+  user_id uuid DEFAULT auth.uid() UNIQUE,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now(),
   fb_page_access_token text,
   fb_pixel_id text,
   fb_app_id text,
-  google_sheet_url text, -- Added for Sheet Data Connector
-  auto_sync_enabled boolean DEFAULT false, -- Persistent Auto Sync Toggle
-  last_sync_at timestamptz, -- Persistent Last Sync Timestamp
+  google_sheet_url text,
+  auto_sync_enabled boolean DEFAULT false,
+  last_sync_at timestamptz,
   team_members jsonb DEFAULT '[]'::jsonb,
   pipeline_config jsonb,
   project_pipelines jsonb,
@@ -102,21 +105,30 @@ CREATE TABLE IF NOT EXISTS app_settings (
   language text DEFAULT 'fr'
 );
 
--- GLOBAL SETTINGS (Branding - Public Read, Admin Write)
+-- GLOBAL SETTINGS
 CREATE TABLE IF NOT EXISTS global_settings (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   created_at timestamptz DEFAULT now(),
   crm_title text DEFAULT 'CRM DecoPro',
   crm_subtitle text DEFAULT 'Cabinetry & Renovation',
-  language text DEFAULT 'fr'
+  language text DEFAULT 'fr',
+  updated_at timestamptz DEFAULT now()
 );
 
 
 -- ==========================================
--- 2. COLUMN MIGRATIONS & CLEANUP
+-- 3. CRITICAL SCHEMA MIGRATIONS (FIXES)
 -- ==========================================
 
--- Ensure user_id exists on app_settings and has a unique constraint
+-- Ensure 'language' column exists in GLOBAL SETTINGS
+ALTER TABLE global_settings ADD COLUMN IF NOT EXISTS language text DEFAULT 'fr';
+ALTER TABLE global_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
+-- Ensure 'language' column exists in APP SETTINGS
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS language text DEFAULT 'fr';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+
+-- Ensure user_id unique constraint on app_settings
 DO $$ 
 BEGIN 
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'app_settings_user_id_key') THEN
@@ -124,18 +136,9 @@ BEGIN
     END IF;
 END $$;
 
--- Ensure Marketing columns in Leads
+-- Fix Leads Columns
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS campaign_name text;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS form_name text;
-
--- Ensure Google Sheet URL and Sync Settings in Settings
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS google_sheet_url text;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS auto_sync_enabled boolean DEFAULT false;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS last_sync_at timestamptz;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS project_catalog jsonb DEFAULT '[]'::jsonb;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS language text DEFAULT 'fr';
-
--- Ensure other Leads columns
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS visit_date timestamptz;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS documents jsonb DEFAULT '[]'::jsonb;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS pipeline_id text;
@@ -143,16 +146,13 @@ ALTER TABLE leads ADD COLUMN IF NOT EXISTS installation_team text;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS materials jsonb DEFAULT '[]'::jsonb;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS next_follow_up timestamptz;
 
--- Ensure Profiles columns
+-- Fix Profiles Columns
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS permissions jsonb DEFAULT '{"admin": false, "pipeline": true, "projects": true, "stock": true, "billing": true, "calendar": true}'::jsonb;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS temp_password text;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS created_by uuid;
 
--- Ensure Global Settings language
-ALTER TABLE global_settings ADD COLUMN IF NOT EXISTS language text DEFAULT 'fr';
-
 -- ==========================================
--- 3. SECURITY POLICIES (RLS)
+-- 4. SECURITY POLICIES (RLS)
 -- ==========================================
 
 ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
@@ -162,19 +162,14 @@ ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE global_settings ENABLE ROW LEVEL SECURITY;
 
--- Helper Function: ROBUST ADMIN CHECK
+-- Helper Function: ADMIN CHECK
 CREATE OR REPLACE FUNCTION is_admin()
 RETURNS BOOLEAN AS $$
 DECLARE
   current_email text;
 BEGIN
-  -- 1. Check if user is the Hardcoded Master Admin (Safety Net)
   SELECT email INTO current_email FROM auth.users WHERE id = auth.uid();
-  IF current_email = 'mrabatoilid@gmail.com' THEN
-    RETURN TRUE;
-  END IF;
-
-  -- 2. Check Database Permissions
+  IF current_email = 'mrabatoilid@gmail.com' THEN RETURN TRUE; END IF;
   RETURN EXISTS (
     SELECT 1 FROM profiles
     WHERE id = auth.uid()
@@ -183,79 +178,42 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- LEADS: Private + Admin View
+-- Policies
 DROP POLICY IF EXISTS "Access Control Leads" ON leads;
-CREATE POLICY "Access Control Leads" ON leads FOR ALL TO authenticated
-USING ( user_id = auth.uid() OR is_admin() );
+CREATE POLICY "Access Control Leads" ON leads FOR ALL TO authenticated USING ( user_id = auth.uid() OR is_admin() );
 
--- STOCK: Private + Admin View
 DROP POLICY IF EXISTS "Access Control Stock" ON stock_items;
-CREATE POLICY "Access Control Stock" ON stock_items FOR ALL TO authenticated
-USING ( user_id = auth.uid() OR is_admin() );
+CREATE POLICY "Access Control Stock" ON stock_items FOR ALL TO authenticated USING ( user_id = auth.uid() OR is_admin() );
 
--- INVOICES: Private + Admin View
 DROP POLICY IF EXISTS "Access Control Invoices" ON invoices;
-CREATE POLICY "Access Control Invoices" ON invoices FOR ALL TO authenticated
-USING ( user_id = auth.uid() OR is_admin() );
+CREATE POLICY "Access Control Invoices" ON invoices FOR ALL TO authenticated USING ( user_id = auth.uid() OR is_admin() );
 
--- PROFILES: Hierarchical Read Access
 DROP POLICY IF EXISTS "Read Profiles" ON profiles;
-CREATE POLICY "Read Profiles" ON profiles FOR SELECT TO authenticated
-USING (
-  id = auth.uid()             -- Can read self
-  OR is_admin()               -- Admins can read all
-  OR created_by = auth.uid()  -- Can read users created by self
-);
+CREATE POLICY "Read Profiles" ON profiles FOR SELECT TO authenticated USING ( id = auth.uid() OR is_admin() OR created_by = auth.uid() );
 
--- PROFILES: Hierarchical Write Access (Creation/Updates)
 DROP POLICY IF EXISTS "Write Profiles" ON profiles;
-CREATE POLICY "Write Profiles" ON profiles FOR ALL TO authenticated
-USING (
-   is_admin() OR created_by = auth.uid() OR id = auth.uid()
-);
+CREATE POLICY "Write Profiles" ON profiles FOR ALL TO authenticated USING ( is_admin() OR created_by = auth.uid() OR id = auth.uid() );
 
--- USER SETTINGS (app_settings): STRICTLY PRIVATE
 DROP POLICY IF EXISTS "User Settings Access" ON app_settings;
-CREATE POLICY "User Settings Access" ON app_settings FOR ALL TO authenticated
-USING ( user_id = auth.uid() OR is_admin() );
+CREATE POLICY "User Settings Access" ON app_settings FOR ALL TO authenticated USING ( user_id = auth.uid() OR is_admin() );
 
--- GLOBAL SETTINGS (global_settings): PUBLIC READ, ADMIN WRITE
 DROP POLICY IF EXISTS "Read Global Settings" ON global_settings;
+-- UPDATED: Allow public read access so the landing page can see branding
+CREATE POLICY "Read Global Settings" ON global_settings FOR SELECT TO anon, authenticated USING (true);
+
 DROP POLICY IF EXISTS "Write Global Settings" ON global_settings;
-CREATE POLICY "Read Global Settings" ON global_settings FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Write Global Settings" ON global_settings FOR ALL TO authenticated USING (is_admin());
 
 -- ==========================================
--- 4. INITIALIZATION & TRIGGERS
+-- 5. INITIALIZATION & TRIGGERS
 -- ==========================================
 
--- Initialize Global Settings if empty
-INSERT INTO global_settings (crm_title, crm_subtitle)
-SELECT 'CRM DecoPro', 'Cabinetry & Renovation'
+-- Initialize Global Settings
+INSERT INTO global_settings (crm_title, crm_subtitle, language)
+SELECT 'CRM DecoPro', 'Cabinetry & Renovation', 'fr'
 WHERE NOT EXISTS (SELECT 1 FROM global_settings);
 
--- Grant permissions
-GRANT ALL ON TABLE app_settings TO service_role;
-GRANT ALL ON TABLE global_settings TO service_role;
-GRANT ALL ON TABLE profiles TO service_role;
-
--- Fix Data Ownership
-UPDATE leads SET user_id = auth.uid() WHERE user_id IS NULL;
-UPDATE app_settings SET user_id = auth.uid() WHERE user_id IS NULL;
-
--- ENSURE CURRENT USER IS ADMIN
-INSERT INTO profiles (id, email, full_name, role, permissions)
-SELECT 
-  auth.uid(), 
-  (SELECT email FROM auth.users WHERE id = auth.uid()), 
-  'System Admin', 
-  'admin', 
-  '{"admin": true, "pipeline": true, "projects": true, "stock": true, "billing": true, "calendar": true, "team_settings": true}'::jsonb
-WHERE auth.uid() IS NOT NULL
-ON CONFLICT (id) DO UPDATE 
-SET permissions = profiles.permissions || '{"admin": true}'::jsonb;
-
--- TRIGGER TO SYNC AUTH USERS TO PROFILES WITH CREATOR
+-- Profiles Sync Trigger
 CREATE OR REPLACE FUNCTION public.handle_new_user() 
 RETURNS TRIGGER AS $$
 BEGIN
@@ -266,32 +224,19 @@ BEGIN
     COALESCE(new.raw_user_meta_data->>'full_name', 'New Partner'),
     'partner',
     '{"admin": false, "pipeline": true, "projects": true, "stock": true, "billing": true, "calendar": true}'::jsonb,
-    (new.raw_user_meta_data->>'created_by')::uuid -- Capture creator from metadata
+    (new.raw_user_meta_data->>'created_by')::uuid
   )
   ON CONFLICT (id) DO NOTHING;
   RETURN new;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Re-create the trigger to avoid duplicates
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
 
--- BACKFILL EXISTING USERS
-INSERT INTO public.profiles (id, email, full_name, role, permissions)
-SELECT 
-  id, 
-  email, 
-  COALESCE(raw_user_meta_data->>'full_name', 'Partner'), 
-  'partner',
-  '{"admin": false, "pipeline": true, "projects": true, "stock": true, "billing": true, "calendar": true}'::jsonb
-FROM auth.users
-WHERE id NOT IN (SELECT id FROM public.profiles)
-ON CONFLICT (id) DO NOTHING;
-
--- ADMIN/CREATOR DELETE USER FUNCTION
+-- Delete User RPC
 CREATE OR REPLACE FUNCTION delete_user_by_admin(target_user_id uuid)
 RETURNS void AS $$
 DECLARE
@@ -301,36 +246,16 @@ DECLARE
   target_is_admin boolean;
 BEGIN
   requester_id := auth.uid();
-  
-  -- 1. Check if requester is admin
-  SELECT (permissions->>'admin')::boolean INTO requester_is_admin
-  FROM public.profiles
-  WHERE id = requester_id;
-  
-  -- Master email override
-  IF (SELECT email FROM auth.users WHERE id = requester_id) = 'mrabatoilid@gmail.com' THEN
-    requester_is_admin := TRUE;
-  END IF;
-
-  -- 2. Get target details
-  SELECT created_by, (permissions->>'admin')::boolean INTO target_created_by, target_is_admin
-  FROM public.profiles
-  WHERE id = target_user_id;
-
-  -- 3. PERMISSION CHECK: Must be Admin OR the Creator of the target
+  SELECT (permissions->>'admin')::boolean INTO requester_is_admin FROM public.profiles WHERE id = requester_id;
+  IF (SELECT email FROM auth.users WHERE id = requester_id) = 'mrabatoilid@gmail.com' THEN requester_is_admin := TRUE; END IF;
+  SELECT created_by, (permissions->>'admin')::boolean INTO target_created_by, target_is_admin FROM public.profiles WHERE id = target_user_id;
   IF NOT requester_is_admin AND (target_created_by IS NULL OR target_created_by != requester_id) THEN
     RAISE EXCEPTION 'Unauthorized: You can only delete users you created.';
   END IF;
-
-  -- 4. Safety: Cannot delete an Admin
-  IF target_is_admin THEN
-      RAISE EXCEPTION 'Forbidden: You cannot delete a System Admin.';
-  END IF;
-
-  -- 5. Delete from Auth (Cascades to public.profiles)
+  IF target_is_admin THEN RAISE EXCEPTION 'Forbidden: You cannot delete a System Admin.'; END IF;
   DELETE FROM auth.users WHERE id = target_user_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Reload Config
+-- RELOAD SCHEMA CACHE
 NOTIFY pgrst, 'reload config';

@@ -1,12 +1,58 @@
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowRight, BarChart3, Users, Zap, Shield, CheckCircle2 } from 'lucide-react';
+import { supabase } from '../services/supabaseClient';
 
 interface LandingPageProps {
   onLoginClick: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
+  const [crmTitle, setCrmTitle] = useState(''); 
+  const [crmSubtitle, setCrmSubtitle] = useState('');
+
+  useEffect(() => {
+    const fetchBranding = async () => {
+      try {
+        const { data } = await supabase
+          .from('global_settings')
+          .select('crm_title, crm_subtitle')
+          .limit(1)
+          .single();
+          
+        if (data) {
+          const title = data.crm_title || 'CRM DecoPro';
+          const subtitle = data.crm_subtitle || 'Cabinetry & Renovation';
+          
+          setCrmTitle(title);
+          setCrmSubtitle(subtitle);
+          
+          // Update the browser tab title to match the custom CRM title
+          document.title = title;
+        } else {
+          // Fallback if no settings found
+          setCrmTitle('CRM DecoPro');
+          setCrmSubtitle('Cabinetry & Renovation');
+        }
+      } catch (e) {
+        setCrmTitle('CRM DecoPro');
+        setCrmSubtitle('Cabinetry & Renovation');
+      }
+    };
+    fetchBranding();
+  }, []);
+
+  // Show a simple loader until the brand name is resolved from DB
+  if (!crmTitle) {
+    return (
+      <div className="min-h-screen bg-beige-200 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 bg-brand-orange/20 rounded-full border-4 border-brand-orange border-t-transparent animate-spin"></div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-beige-200 font-sans text-gray-800">
       {/* Navigation */}
@@ -15,7 +61,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
            <div className="bg-brand-orange text-white p-1.5 rounded-lg">
              <BarChart3 size={24} />
            </div>
-           <span className="text-xl font-bold tracking-tight text-gray-900">MTM Lead Flow</span>
+           <span className="text-xl font-bold tracking-tight text-gray-900">{crmTitle}</span>
         </div>
         
         <div className="hidden md:flex items-center gap-8 text-sm font-medium text-gray-600">
@@ -47,7 +93,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
             </h1>
             
             <p className="text-xl text-gray-600 max-w-lg leading-relaxed">
-              The all-in-one CRM designed specifically for cabinet makers and contractors. Track leads, generate estimates, and manage your pipeline in one beautiful interface.
+              The all-in-one CRM designed specifically for {crmSubtitle.toLowerCase()}. Track leads, generate estimates, and manage your pipeline in one beautiful interface.
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4">
@@ -171,7 +217,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
           
           <div className="relative z-10 px-8 py-16 text-center">
             <h2 className="text-3xl lg:text-4xl font-bold text-white mb-6">Ready to streamline your business?</h2>
-            <p className="text-gray-400 max-w-xl mx-auto mb-8">Join hundreds of other professionals using MTM Lead Flow.</p>
+            <p className="text-gray-400 max-w-xl mx-auto mb-8">Join hundreds of other professionals using {crmTitle}.</p>
             <button 
               onClick={onLoginClick}
               className="bg-brand-orange hover:bg-orange-600 text-white px-8 py-3 rounded-xl font-semibold transition-colors"
@@ -189,9 +235,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
              <div className="bg-gray-800 text-white p-1 rounded-md">
                <BarChart3 size={16} />
              </div>
-             <span className="font-bold text-gray-900">MTM Lead Flow</span>
+             <span className="font-bold text-gray-900">{crmTitle}</span>
            </div>
-           <p className="text-sm text-gray-500">© 2025 MTM Lead Flow. All rights reserved.</p>
+           <p className="text-sm text-gray-500">© 2025 {crmTitle}. All rights reserved.</p>
            <div className="flex gap-6 text-sm text-gray-600">
              <a href="#" className="hover:text-gray-900">Privacy</a>
              <a href="#" className="hover:text-gray-900">Terms</a>

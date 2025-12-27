@@ -427,12 +427,21 @@ export const LeadDetail: React.FC<LeadDetailProps> = ({ lead, onBack, onUpdate, 
                           <div>
                               <label className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1 block">Équipe Assignée</label>
                               <div className="flex gap-2">
-                                  <input 
-                                      placeholder="Nom de l'équipe ou poseur..."
-                                      value={tempInstallTeam}
-                                      onChange={e => { setTempInstallTeam(e.target.value); setIsTeamSaved(false); }}
-                                      className="flex-1 bg-white border border-beige-300 rounded-xl px-4 py-3 font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/20"
-                                  />
+                                  <div className="relative flex-1">
+                                      <select 
+                                          value={tempInstallTeam}
+                                          onChange={e => { setTempInstallTeam(e.target.value); setIsTeamSaved(false); }}
+                                          className="w-full bg-white border border-beige-300 rounded-xl px-4 py-3 font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-orange/20 appearance-none"
+                                      >
+                                          <option value="">Sélectionner une équipe...</option>
+                                          {teamOptions.map(name => (
+                                              <option key={name} value={name}>{name}</option>
+                                          ))}
+                                      </select>
+                                      <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-400">
+                                          <ChevronDown size={18} />
+                                      </div>
+                                  </div>
                                   <button 
                                     onClick={handleSaveTeam}
                                     disabled={isTeamSaved || isSavingTeam}

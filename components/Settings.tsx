@@ -1,10 +1,11 @@
 
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Save, CheckCircle2, AlertCircle, Loader2, Database, Layout, Users, Plus, Trash2, X, ChevronRight, Check, Hammer, List, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, Save, CheckCircle2, AlertCircle, Loader2, Database, Layout, Users, Plus, Trash2, X, ChevronRight, Check, Hammer, List, Settings as SettingsIcon, Copy, Link } from 'lucide-react';
 import { supabase } from '../services/supabaseClient';
 import { PipelineStageConfig, ProjectPipeline, TeamMember, UserProfile, ProjectCatalogItem } from '../types';
 import { translations, Language } from '../translations';
 import { ConfirmModal } from './ConfirmModal';
+import { SUPABASE_URL } from '../constants';
 
 interface SettingsProps {
   onBack: () => void;
@@ -84,6 +85,9 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
     onConfirm: () => {}
   });
 
+  // Webhook URL
+  const webhookUrl = `${SUPABASE_URL}/functions/v1/fb-webhook`;
+
   // Editing States
   const [isAddingTeam, setIsAddingTeam] = useState(false);
   const [newTeamName, setNewTeamName] = useState('');
@@ -130,7 +134,6 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                 .maybeSingle();
             
             if (data) {
-               // Update local language preference if set in user profile
                if (data.language) {
                  setSelectedLang(data.language as Language);
                  setCurrentLang(data.language as Language);
@@ -183,34 +186,45 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
 
       try {
           if (isAdmin) {
-              const globalPayload = { 
+              const globalPayload: any = { 
                 crm_title: crmTitle, 
                 crm_subtitle: crmSubtitle, 
                 language: selectedLang,
-                updated_at: new Date().toISOString() 
+                updated_at: new Date().toISOString()
               };
+              
+              let gErr;
               if (globalSettingsId) {
-                  await supabase.from('global_settings').update(globalPayload).eq('id', globalSettingsId);
+                const { error } = await supabase.from('global_settings')
+                  .update(globalPayload)
+                  .eq('id', globalSettingsId);
+                gErr = error;
               } else {
-                  await supabase.from('global_settings').insert([globalPayload]);
+                const { error } = await supabase.from('global_settings')
+                  .insert([globalPayload]);
+                gErr = error;
               }
+              
+              if (gErr) throw gErr;
               localStorage.setItem('crm_title', crmTitle);
               localStorage.setItem('crm_subtitle', crmSubtitle);
           }
 
           if (user) {
-               const localPayload = {
+               const localPayload: any = {
                   user_id: user.id,
                   project_pipelines: salesPipelines,
                   project_catalog: projectCatalog,
                   team_members: teams,
-                  language: selectedLang, // Persist user's language choice
+                  language: selectedLang,
                   updated_at: new Date().toISOString()
               };
-              const { error } = await supabase.from('app_settings').upsert(localPayload, { onConflict: 'user_id' });
-              if (error) throw error;
+
+              const { error: uErr } = await supabase.from('app_settings')
+                .upsert(localPayload, { onConflict: 'user_id' });
               
-              // Immediate local state and storage sync
+              if (uErr) throw uErr;
+              
               localStorage.setItem('crm_language', selectedLang);
               setCurrentLang(selectedLang);
           }
@@ -222,14 +236,33 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
           
           setTimeout(() => setMessage(null), 4000);
       } catch (err: any) {
-          console.error("Save error:", err);
+          console.error("Save error detailed:", err);
+          
+          let errorMsg = "An unexpected error occurred while saving.";
+          if (typeof err === 'string') {
+            errorMsg = err;
+          } else if (err && typeof err === 'object') {
+            errorMsg = err.message || err.details || err.hint || err.error_description || (err.error && err.error.message) || JSON.stringify(err);
+          }
+          
+          const finalErrorMsg = String(errorMsg);
+          
           setMessage({ 
             type: 'error', 
-            text: selectedLang === 'fr' ? 'Échec de l\'enregistrement : ' + err.message : 'Failed to save: ' + err.message 
+            text: selectedLang === 'fr' ? `Échec de l'enregistrement : ${finalErrorMsg}` : `Failed to save: ${finalErrorMsg}` 
           });
       } finally {
           setSaving(false);
       }
+  };
+
+  const handleCopyWebhook = () => {
+    navigator.clipboard.writeText(webhookUrl);
+    setMessage({
+      type: 'success',
+      text: selectedLang === 'fr' ? 'URL du Webhook copiée !' : 'Webhook URL copied!'
+    });
+    setTimeout(() => setMessage(null), 2000);
   };
 
   const openDeleteConfirm = (title: string, message: string, onConfirm: () => void) => {
@@ -360,6 +393,22 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
                           <input value={crmSubtitle} onChange={e => setCrmSubtitle(e.target.value)} className="w-full p-4 rounded-xl border border-beige-300 bg-white text-gray-800 focus:outline-none focus:ring-4 focus:ring-brand-orange/10 font-bold transition-all" />
                         </div>
                     </div>
+                  </div>
+
+                  <div className="pt-6 border-t border-beige-200">
+                    <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-2"><Link className="text-brand-orange" size={20}/> {t.webhook_url}</h3>
+                    <div className="bg-white border border-beige-300 rounded-xl p-4 flex flex-col md:flex-row items-center gap-4 shadow-inner">
+                        <div className="flex-1 font-mono text-xs text-gray-600 break-all bg-beige-50 p-3 rounded-lg border border-beige-200 w-full">
+                            {webhookUrl}
+                        </div>
+                        <button 
+                            onClick={handleCopyWebhook}
+                            className="bg-gray-900 text-white px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-gray-800 transition-all shadow-md w-full md:w-auto shrink-0"
+                        >
+                            <Copy size={16}/> {t.copy_webhook}
+                        </button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-3 font-medium">Use this URL in your Facebook App's Webhooks configuration to automatically import Lead Ads. Verification Token: <code className="bg-gray-100 px-1 rounded text-brand-orange">mtm-crm-lead-verify-token-2025</code></p>
                   </div>
 
                   <div className="pt-6 border-t border-beige-200">

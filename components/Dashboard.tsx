@@ -7,7 +7,7 @@ import {
   Trash2, AlertCircle, BarChart3, Edit2, Layers, Hammer, TrendingUp, RefreshCw,
   ListFilter, ArrowUpDown, MoreVertical, MapPin, Upload, Database, CheckCircle2,
   ExternalLink, Globe, Save, Zap, ChevronRight, SlidersHorizontal, List, Download,
-  ChevronUp, ArrowUp, ArrowDown
+  ChevronUp, ArrowUp, ArrowDown, History, Users as UsersIcon, PieChart, Target, Bell, Clock
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Lead, LeadStatus, StockItem, Invoice, PipelineStageConfig, ProjectPipeline, TeamMember, UserProfile, ProjectCatalogItem } from '../types';
@@ -48,11 +48,12 @@ const DEFAULT_PROJECT_STAGES = [
 ];
 
 export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
-  const [currentView, setCurrentView] = useState<'home' | 'pipeline' | 'projects' | 'stock' | 'billing' | 'calendar' | 'profile' | 'settings' | 'facebook_leads'>('pipeline');
-  const [pipelineView, setPipelineView] = useState<'simple' | 'table' | 'pipeline'>('pipeline');
+  const [currentView, setCurrentView] = useState<'home' | 'pipeline' | 'projects' | 'stock' | 'billing' | 'calendar' | 'profile' | 'settings' | 'facebook_leads'>('home');
+  const [pipelineView, setPipelineView] = useState<'table' | 'pipeline'>('pipeline');
   const [isPipelineSelectorOpen, setIsPipelineSelectorOpen] = useState(false);
   const [isProjectWorkflowSelectorOpen, setIsProjectWorkflowSelectorOpen] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -60,13 +61,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalDefaultStatus, setModalDefaultStatus] = useState<LeadStatus>('New');
   const [user, setUser] = useState<any>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userProfile, setSelectedUserProfile] = useState<UserProfile | null>(null);
 
-  // Initialize language from localStorage or default to 'fr'
   const [language, setLanguage] = useState<Language>(() => (localStorage.getItem('crm_language') as Language) || 'fr');
   const t = translations[language];
 
-  // Added missing state variables for Google Sheets and Lead Synchronization
+  // Lead Sync States
   const [googleSheetUrl, setGoogleSheetUrl] = useState('');
   const [isSheetConnected, setIsSheetConnected] = useState(false);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(false);
@@ -108,9 +108,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const [pipelineSourceFilter, setPipelineSourceFilter] = useState('All');
   const [pipelineSortOrder, setPipelineSortOrder] = useState<'newest' | 'oldest' | 'value'>('newest');
 
-  // Date Picker States
   const [dashboardDate, setDashboardDate] = useState(new Date());
-  const [viewDate, setViewDate] = useState(new Date()); // Navigation month/year
+  const [viewDate, setViewDate] = useState(new Date()); 
   
   const [crmTitle, setCrmTitle] = useState(() => localStorage.getItem('crm_title') || 'CRM DecoPro');
   const [crmSubtitle, setCrmSubtitle] = useState(() => localStorage.getItem('crm_subtitle') || 'CABINETRY & RENOVATION');
@@ -139,7 +138,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         if (data.user) {
             const { data: profile } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
             if (profile) {
-                setUserProfile(profile);
+                setSelectedUserProfile(profile);
                 fetchDataSequentially(data.user, profile);
                 fetchSettings(data.user);
             } else {
@@ -182,8 +181,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         let dbLanguage: Language | null = null;
         const { data: globalData } = await supabase.from('global_settings').select('*').limit(1).single();
         if (globalData) {
-            if (globalData.crm_title) setCrmTitle(globalData.crm_title);
-            if (globalData.crm_subtitle) setCrmSubtitle(globalData.crm_subtitle);
+            if (globalData.crm_title) {
+                setCrmTitle(globalData.crm_title);
+                localStorage.setItem('crm_title', globalData.crm_title);
+                document.title = globalData.crm_title;
+            }
+            if (globalData.crm_subtitle) {
+                setCrmSubtitle(globalData.crm_subtitle);
+                localStorage.setItem('crm_subtitle', globalData.crm_subtitle);
+            }
             if (globalData.language) {
                 dbLanguage = globalData.language as Language;
             }
@@ -195,25 +201,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             .maybeSingle();
 
         if (userData) {
-            // User language preference takes priority over global preference
             if (userData.language) {
                 dbLanguage = userData.language as Language;
             }
 
             let loadedSalesPipelines = Array.isArray(userData.project_pipelines) ? userData.project_pipelines : [];
             
-            const healedSalesPipelines = loadedSalesPipelines.map((p: ProjectPipeline) => {
-                const hasProjectStages = p.stages?.some(s => s.id.startsWith('S'));
-                if (hasProjectStages && p.id === 'standard_sales') {
-                    return { ...p, stages: [...DEFAULT_SALES_STAGES] };
-                }
-                return p;
-            });
-
-            if (healedSalesPipelines.length > 0) {
-                setSalesPipelines(healedSalesPipelines);
-                setActivePipelineId(healedSalesPipelines[0].id);
-                setSalesPipeline(healedSalesPipelines[0].stages);
+            if (loadedSalesPipelines.length > 0) {
+                setSalesPipelines(loadedSalesPipelines);
+                setActivePipelineId(loadedSalesPipelines[0].id);
+                setSalesPipeline(loadedSalesPipelines[0].stages);
             } else {
                 const defaultSales: ProjectPipeline = { id: 'standard_sales', name: 'Standard Sales', stages: [...DEFAULT_SALES_STAGES] };
                 setSalesPipelines([defaultSales]);
@@ -261,7 +258,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
              setActiveProjectWorkflowId('default_workflow');
         }
 
-        // Apply detected language to state and localStorage
         if (dbLanguage) {
             setLanguage(dbLanguage);
             localStorage.setItem('crm_language', dbLanguage);
@@ -328,7 +324,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         form_name: findValue(['form_name', 'form', 'formulario']) || '-',
         name: String(finalName).trim(),
         email: (findValue(['email', 'correo', 'mail', 'e-mail']) || '-').toLowerCase().trim(),
-        phone: String(findValue(['phone_number', 'phone', 'teléfono', 'celular', 'whatsapp', 'tel']) || '-').replace(/\D/g, '')
+        phone: String(findValue(['phone_number', 'phone', 'teléfono', 'celular', 'whatsapp', 'tel']) || '-').replace(/\D/g, ''),
+        zip_code: findValue(['zip', 'postal', 'zipcode', 'zip_code', 'cp', 'code_postal']) || '-',
+        city: findValue(['city', 'ville', 'ciudad', 'localité']) || '-',
+        street_address: findValue(['address', 'street', 'rue', 'direccion', 'street_address', 'adresse']) || '-'
     };
   };
 
@@ -339,10 +338,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
 
       try {
           const sheetIdMatch = googleSheetUrl.match(/\/d\/([a-zA-Z0-9-_]+)/);
-          if (!sheetIdMatch) return;
+          if (!sheetIdMatch) throw new Error("Format URL invalide.");
           const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetIdMatch[1]}/export?format=csv&t=${Date.now()}`;
-          const response = await fetch(exportUrl);
-          if (!response.ok) return;
+          
+          const response = await fetch(exportUrl).catch(() => {
+              throw new Error("Impossible de se connecter à Google Sheets. Vérifiez que la feuille est partagée publiquement.");
+          });
+
+          if (!response.ok) throw new Error("Accès à la feuille impossible. Assurez-vous qu'elle est en mode 'Public'.");
 
           const buffer = await response.arrayBuffer();
           const workbook = XLSX.read(buffer, { type: 'array' });
@@ -384,6 +387,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               phone: l.phone === '' ? null : l.phone,
               campaign_name: l.campaign_name,
               form_name: l.form_name,
+              location: l.city === '-' ? null : l.city,
+              address: l.street_address === '-' ? (l.zip_code === '-' ? null : l.zip_code) : `${l.street_address} ${l.zip_code === '-' ? '' : l.zip_code}`.trim(),
               source: 'Auto-Sync',
               status: initialStatus,
               priority: 'Medium',
@@ -400,8 +405,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
           await updateAppSettings({ last_sync_at: now.toISOString() });
           setLastSyncTime(now.toLocaleTimeString());
           setExternalLeads(mapped);
-      } catch (e) {
+      } catch (e: any) {
           console.error("[Auto-Sync] Error:", e);
+          showToast(e.message || "Erreur de synchronisation", 'error');
       } finally {
           setIsSyncing(false);
           isCurrentlySyncing.current = false;
@@ -415,8 +421,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         const sheetIdMatch = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
         if (!sheetIdMatch) throw new Error("Invalid Google Sheets URL format.");
         const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetIdMatch[1]}/export?format=csv&t=${Date.now()}`;
-        const response = await fetch(exportUrl);
-        if (!response.ok) throw new Error("Could not access sheet. Ensure it is shared as 'Public'.");
+        
+        const response = await fetch(exportUrl).catch(() => {
+          throw new Error("Unable to reach Google Sheets. Please check your internet or the link sharing settings.");
+        });
+
+        if (!response.ok) throw new Error("Could not access sheet. Ensure it is shared as 'Anyone with link can view'.");
+        
         const buffer = await response.arrayBuffer();
         const workbook = XLSX.read(buffer, { type: 'array' });
         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
@@ -425,7 +436,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         setExternalLeads(mapped);
         setIsSheetConnected(true);
     } catch (err: any) {
-        showToast("Error: " + err.message, 'error');
+        console.error("Fetch Sheet Error:", err);
+        showToast("Sheet Error: " + err.message, 'error');
         setIsSheetConnected(false);
     } finally {
         setIsFetchingSheet(false);
@@ -601,22 +613,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       fetchLeads(user, userProfile);
     } catch (err: any) {
       console.error("Error adding lead:", err);
-      // Improved error reporting to avoid [object Object] in Toast
       const errorMsg = typeof err === 'string' ? err : (err.message || err.details || JSON.stringify(err));
       showToast(language === 'fr' ? `Erreur : ${errorMsg}` : `Error: ${errorMsg}`, 'error');
     }
-  };
-
-  const handleSyncToCrm = async () => {
-    if ((externalLeads || []).length === 0) return;
-    setConfirmModal({
-      isOpen: true,
-      title: 'Sync New Leads?',
-      message: `Scanning sheet for new clients... Duplicates within the sheet and matching existing records will be skipped.`,
-      variant: 'info',
-      confirmText: 'Sync Now',
-      onConfirm: () => runAutoSync()
-    });
   };
 
   const handleExportLeads = (dataToExport: Lead[], fileName: string) => {
@@ -654,14 +653,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
             
             const mapped = data.map(row => mapLeadRow(row));
-            
-            // Fixed initial status detection for projects vs sales
             const initialStatus = activePipelineConfig.stages?.[0]?.id || (currentView === 'projects' ? 'S0 New' : 'New');
             
             const newLeads = mapped.map(l => ({
                 name: l.name,
                 email: l.email === '-' ? null : l.email,
                 phone: l.phone === '' ? null : l.phone,
+                location: l.city === '-' ? null : l.city,
+                address: l.street_address === '-' ? (l.zip_code === '-' ? null : l.zip_code) : `${l.street_address} ${l.zip_code === '-' ? '' : l.zip_code}`.trim(),
                 source: 'File Import',
                 status: initialStatus,
                 priority: 'Medium',
@@ -699,7 +698,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
      
      const newLeadsCount = snapshotLeads.filter(l => l.status === 'New' || l.status === 'S0 New').length;
      const inProd = snapshotLeads.filter(l => l.status && l.status.includes('S2')).length;
-     const install = snapshotLeads.filter(l => l.status && l.status.includes('S3')).length;
      const activePipelineLeads = snapshotLeads.filter(l => l.status && !['Lost', 'Disqualified', 'Converted', 'S4 Closed'].includes(l.status));
      
      const totalPipelineValue = activePipelineLeads.reduce((acc, curr) => acc + (Number(curr.value) || Number(curr.budget) || 0), 0);
@@ -709,12 +707,46 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
      const activeProjectsCount = snapshotLeads.filter(l => l.status && l.status.startsWith('S') && l.status !== 'S4 Closed').length;
      const productionValue = snapshotLeads.filter(l => l.status && l.status.includes('S2')).reduce((sum, l) => sum + (Number(l.value) || Number(l.budget) || 0), 0);
      
+     // Forecast logic
+     const forecastLeads = snapshotLeads.filter(l => ['Qualified', 'Quoted'].includes(l.status));
+     const forecastValue = forecastLeads.reduce((acc, curr) => acc + (Number(curr.value) || Number(curr.budget) || 0), 0);
+
      return { 
-         newLeads: newLeadsCount, inProd, install,
+         newLeads: newLeadsCount, inProd,
          totalPipelineValue, conversionRate, 
-         activeProjectsCount, productionValue
+         activeProjectsCount, productionValue,
+         forecastValue,
+         recentLeads: currentLeads.slice(0, 5)
      };
   }, [leads, dashboardDate]);
+
+  const upcomingReminders = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+
+    const reminders: any[] = [];
+    (leads || []).forEach(lead => {
+        const datesToCheck = [
+            { date: lead.installationDate, type: 'INST' as const },
+            { date: lead.visitDate, type: 'VISIT' as const }
+        ];
+
+        datesToCheck.forEach(({ date, type }) => {
+            if (date) {
+                const d = new Date(date);
+                const eventDay = new Date(d);
+                eventDay.setHours(0, 0, 0, 0);
+
+                if (eventDay.getTime() === today.getTime() || eventDay.getTime() === tomorrow.getTime()) {
+                    reminders.push({ type, label: lead.name, lead, date: d });
+                }
+            }
+        });
+    });
+    return reminders.sort((a, b) => a.date.getTime() - b.date.getTime());
+  }, [leads]);
 
   const activePipelineConfig = useMemo(() => {
     if (currentView === 'projects') {
@@ -725,10 +757,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     
     const p = (salesPipelines || []).find(p => p.id === activePipelineId);
     if (p) {
-        const hasProjectStages = p.stages?.some(s => s.id.startsWith('S'));
-        if (hasProjectStages && p.id === 'standard_sales') {
-            return { name: p.name, stages: [...DEFAULT_SALES_STAGES] };
-        }
         return { name: p.name, stages: p.stages || [] };
     }
     
@@ -742,7 +770,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
 
     if (pipelineSearch) {
         const s = pipelineSearch.toLowerCase();
-        filtered = filtered.filter(l => l.name?.toLowerCase().includes(s) || (l.phone && l.phone.toLowerCase().includes(s)) || (l.location && l.location.toLowerCase().includes(s)));
+        filtered = filtered.filter(l => 
+          l.name?.toLowerCase().includes(s) || 
+          (l.phone && l.phone.toLowerCase().includes(s)) || 
+          (l.location && l.location.toLowerCase().includes(s))
+        );
     }
     if (pipelineStatusFilter !== 'All') filtered = filtered.filter(l => l.status === pipelineStatusFilter);
     if (pipelinePriorityFilter !== 'All') filtered = filtered.filter(l => l.priority === pipelinePriorityFilter);
@@ -771,95 +803,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       setViewDate(next);
   };
 
-  const renderCustomDatePicker = () => {
-    const year = viewDate.getFullYear();
-    const month = viewDate.getMonth();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstDayOfMonth = new Date(year, month, 1).getDay();
-
-    const days = [];
-    const prevMonthDays = new Date(year, month, 0).getDate();
-    for (let i = firstDayOfMonth - 1; i >= 0; i--) {
-        days.push({ day: prevMonthDays - i, current: false });
-    }
-    for (let i = 1; i <= daysInMonth; i++) {
-        days.push({ day: i, current: true });
-    }
-    const remaining = 42 - days.length;
-    for (let i = 1; i <= remaining; i++) {
-        days.push({ day: i, current: false });
-    }
-
-    return (
-        <div className="relative">
-            <button 
-                onClick={() => {
-                    setIsDatePickerOpen(!isDatePickerOpen);
-                    if (!isDatePickerOpen) setViewDate(new Date(dashboardDate));
-                }}
-                className={`flex items-center gap-3 bg-white border rounded-lg px-4 py-2 shadow-sm transition-all group ${isDatePickerOpen ? 'border-brand-blue ring-2 ring-brand-blue/10' : 'border-beige-300'}`}
-            >
-                <Calendar size={18} className="text-brand-blue" />
-                <span className="text-sm font-bold text-gray-800">
-                    {dashboardDate.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
-                </span>
-                <div className="flex items-center gap-1 text-gray-400 ml-2">
-                   <Calendar size={14} />
-                   <ChevronDown size={14} className={`transition-transform ${isDatePickerOpen ? 'rotate-180' : ''}`} />
-                </div>
-            </button>
-
-            {isDatePickerOpen && (
-                <>
-                    <div className="fixed inset-0 z-40" onClick={() => setIsDatePickerOpen(false)}></div>
-                    <div className="absolute top-full right-0 mt-2 w-72 bg-[#333333] text-white rounded-lg shadow-2xl p-4 z-[50] animate-in fade-in slide-in-from-top-2 border border-white/5">
-                        <div className="flex justify-between items-center mb-6 px-1">
-                            <button className="flex items-center gap-1 font-bold text-sm hover:text-brand-orange transition-colors">
-                                {viewDate.toLocaleString('en-US', { month: 'long', year: 'numeric' })}
-                                <ChevronDown size={14} />
-                            </button>
-                            <div className="flex gap-4 items-center">
-                                <button onClick={() => handleMonthChange(-1)} className="hover:text-brand-orange transition-colors"><ArrowUp size={16} /></button>
-                                <button onClick={() => handleMonthChange(1)} className="hover:text-brand-orange transition-colors"><ArrowDown size={16} /></button>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-7 gap-y-2 text-center mb-2">
-                            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
-                                <div key={d} className="text-[11px] font-bold text-[#3B82F6]">{d}</div>
-                            ))}
-                            {days.map((d, i) => {
-                                const isSelected = d.current && 
-                                    d.day === dashboardDate.getDate() && 
-                                    month === dashboardDate.getMonth() && 
-                                    year === dashboardDate.getFullYear();
-                                
-                                return (
-                                    <button 
-                                        key={i} 
-                                        disabled={!d.current}
-                                        onClick={() => {
-                                            const selected = new Date(year, month, d.day);
-                                            setDashboardDate(selected);
-                                            setIsDatePickerOpen(false);
-                                        }}
-                                        className={`text-xs h-8 flex items-center justify-center rounded transition-all ${!d.current ? 'text-gray-500' : isSelected ? 'bg-brand-blue text-white font-bold' : 'hover:bg-white/10'}`}
-                                    >
-                                        {d.day}
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        <div className="flex justify-between items-center pt-3 border-t border-white/10 mt-2">
-                            <button onClick={() => { setDashboardDate(new Date()); setIsDatePickerOpen(false); }} className="text-[#3B82F6] text-sm font-bold hover:text-blue-400">Clear</button>
-                            <button onClick={() => { setDashboardDate(new Date()); setIsDatePickerOpen(false); }} className="text-[#3B82F6] text-sm font-bold hover:text-blue-400">Today</button>
-                        </div>
-                    </div>
-                </>
-            )}
-        </div>
-    );
+  const togglePipelineView = () => {
+    setPipelineView(prev => prev === 'pipeline' ? 'table' : 'pipeline');
   };
 
   const renderHome = () => (
@@ -869,12 +814,66 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                 <h2 className="text-3xl font-bold text-gray-800 tracking-tight">{t.dashboard}</h2>
                 <p className="text-gray-500 mt-1">{t.dashboard_desc}</p>
             </div>
-            {renderCustomDatePicker()}
+            <div className="flex items-center gap-4">
+                <div className="relative">
+                    <button 
+                      onClick={() => setShowReminders(!showReminders)}
+                      className={`p-3 rounded-xl transition-all relative flex items-center gap-2 font-bold text-sm bg-white border shadow-sm
+                          ${upcomingReminders.length > 0 ? 'text-brand-orange border-brand-orange/20 ring-4 ring-brand-orange/5' : 'text-gray-400 border-beige-300'}`}
+                    >
+                        <Bell size={20} className={upcomingReminders.length > 0 ? 'animate-swing' : ''} />
+                        {upcomingReminders.length > 0 && (
+                            <span className="bg-brand-orange text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center border-2 border-white absolute -top-1 -right-1">
+                                {upcomingReminders.length}
+                            </span>
+                        )}
+                        {upcomingReminders.length > 0 ? t.next_follow_up : 'No alerts'}
+                    </button>
+
+                    {showReminders && (
+                        <>
+                          <div className="fixed inset-0 z-40" onClick={() => setShowReminders(false)}></div>
+                          <div className="absolute top-full right-0 mt-3 w-80 bg-white rounded-2xl shadow-2xl border border-beige-300 z-50 overflow-hidden animate-in slide-in-from-top-2">
+                              <div className="p-4 bg-gray-50 border-b border-beige-200 flex justify-between items-center">
+                                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Reminders</span>
+                                  <button onClick={() => setShowReminders(false)} className="text-gray-400 hover:text-gray-600"><X size={16}/></button>
+                              </div>
+                              <div className="max-h-[400px] overflow-y-auto p-2 space-y-1">
+                                  {upcomingReminders.length > 0 ? upcomingReminders.map((rem, i) => (
+                                      <button 
+                                          key={i} 
+                                          onClick={() => { setSelectedLead(rem.lead); setShowReminders(false); }}
+                                          className="w-full text-left p-3 rounded-xl hover:bg-beige-50 transition-colors flex items-start gap-3 group"
+                                      >
+                                          <div className={`mt-1 p-1.5 rounded-lg shrink-0 ${rem.type === 'INST' ? 'bg-purple-100 text-purple-600' : 'bg-blue-100 text-blue-600'}`}>
+                                              {rem.type === 'INST' ? <Hammer size={14}/> : <Calendar size={14}/>}
+                                          </div>
+                                          <div className="flex-1">
+                                              <div className="text-sm font-bold text-gray-800 group-hover:text-brand-orange transition-colors">{rem.label}</div>
+                                              <div className="text-[10px] font-bold text-gray-500 mt-0.5 flex items-center gap-1.5">
+                                                  <Clock size={10} />
+                                                  {rem.date.toLocaleString(language, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                              </div>
+                                          </div>
+                                          <ChevronRight size={14} className="text-gray-300 group-hover:text-brand-orange mt-2" />
+                                      </button>
+                                  )) : (
+                                      <div className="p-10 text-center text-gray-400 italic text-sm">No events today or tomorrow.</div>
+                                  )}
+                              </div>
+                          </div>
+                        </>
+                    )}
+                </div>
+                {renderCustomDatePicker()}
+            </div>
         </div>
+
+        {/* Top KPI Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <StatsCard title={t.total_pipeline_value} value={`$${stats.totalPipelineValue.toLocaleString()}`} subtitle={`Until ${dashboardDate.toLocaleDateString()}`} type="opportunity" />
             <StatsCard title={t.revenue_production} value={`$${stats.productionValue.toLocaleString()}`} subtitle={`${stats.inProd} ${t.active_projects}`} type="production" />
-            <div className="bg-white rounded-xl p-6 shadow-sm border border-beige-300 flex flex-col justify-between relative overflow-hidden group hover:border-brand-orange/30 transition-colors">
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-beige-300 flex flex-col justify-between relative overflow-hidden group hover:border-brand-orange/30 transition-all">
                 <div className="relative z-10">
                     <h3 className="text-sm font-medium text-gray-500 mb-1">{t.win_rate}</h3>
                     <div className="text-3xl font-bold text-gray-800">{stats.conversionRate}%</div>
@@ -885,44 +884,131 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                 </div>
             </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-2xl border border-beige-300 p-6 shadow-sm">
-                <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2"><Plus size={18} className="text-brand-blue"/> {t.recent_activity}</h3>
-                <div className="space-y-4">
-                    {leads.slice(0, 5).map(l => (
-                        <div key={l.id} className="flex items-center justify-between border-b border-gray-50 pb-2">
-                            <div className="flex items-center gap-3">
-                                <div className={`w-2 h-2 rounded-full ${getStatusColor(l.status)}`}></div>
-                                <div className="text-sm font-bold text-gray-700">{l.name}</div>
-                            </div>
-                            <div className="text-xs text-gray-400 font-medium">{timeAgo(l.createdAt)}</div>
+
+        {/* Home View Main Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Conversion & Forecast Column */}
+            <div className="space-y-6 lg:col-span-1">
+                {/* Forecast Card */}
+                <div className="bg-[#1e1b18] text-white rounded-2xl p-6 shadow-xl border border-gray-800 relative overflow-hidden">
+                    <div className="relative z-10">
+                        <div className="flex items-center gap-2 text-brand-orange text-xs font-bold uppercase tracking-widest mb-4">
+                           <Target size={14} /> {t.forecast_projection}
                         </div>
-                    ))}
-                    {leads.length === 0 && <p className="text-center text-gray-400 italic py-4">{t.no_recent_activity}</p>}
+                        <div className="text-4xl font-bold mb-1">${stats.forecastValue.toLocaleString()}</div>
+                        <p className="text-gray-400 text-xs font-medium">{t.forecast_desc}</p>
+                    </div>
+                    <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-32 h-32 bg-brand-orange/10 rounded-full blur-3xl"></div>
+                </div>
+
+                {/* Pipeline Distribution Funnel */}
+                <div className="bg-white rounded-2xl border border-beige-300 p-6 shadow-sm">
+                    <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
+                        <Layers size={18} className="text-brand-blue" />
+                        {t.active_pipeline_leads}
+                    </h3>
+                    <div className="space-y-5">
+                        {activePipelineConfig.stages.map(stage => {
+                            const count = leads.filter(l => l.status === stage.id).length;
+                            const percentage = leads.length > 0 ? (count / leads.length) * 100 : 0;
+                            return (
+                                <div key={stage.id} className="space-y-1.5">
+                                    <div className="flex justify-between items-end">
+                                        <span className="text-xs font-bold text-gray-600">{stage.label}</span>
+                                        <span className="text-xs font-bold text-gray-400">{count} leads</span>
+                                    </div>
+                                    <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden">
+                                        <div 
+                                            className={`h-full ${stage.color} transition-all duration-500`}
+                                            style={{ width: `${percentage}%` }}
+                                        ></div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="mt-8 pt-6 border-t border-beige-200">
+                        <button 
+                            onClick={() => setCurrentView('pipeline')}
+                            className="w-full py-3 rounded-xl bg-gray-50 text-gray-600 text-sm font-bold hover:bg-beige-100 transition-colors flex items-center justify-center gap-2"
+                        >
+                            View Full Pipeline <ChevronRight size={16}/>
+                        </button>
+                    </div>
                 </div>
             </div>
-            <div className="bg-white rounded-2xl border border-beige-300 p-6 shadow-sm">
-                <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2"><TrendingUp size={18} className="text-brand-green"/> {t.conversion_insights}</h3>
-                <div className="space-y-4">
-                    <div className="flex justify-between items-center text-sm font-bold">
-                        <span className="text-gray-500">Pipeline Quality</span>
-                        <span className="text-brand-green">High</span>
-                    </div>
-                    <div className="w-full bg-gray-100 rounded-full h-2">
-                        <div className="bg-brand-green h-2 rounded-full w-[70%] shadow-sm"></div>
-                    </div>
-                    <div className="flex justify-between items-center text-sm font-bold pt-2">
-                        <span className="text-gray-500">{t.active_pipeline_leads}</span>
-                        <span className="text-gray-800">{stats.newLeads + stats.inProd + stats.install} {t.clients}</span>
-                    </div>
+
+            {/* Recent Leads / Activity Table */}
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-beige-300 p-6 shadow-sm overflow-hidden flex flex-col">
+                <div className="flex justify-between items-center mb-6">
+                    <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <History size={18} className="text-brand-orange" />
+                        {t.recent_activity}
+                    </h3>
+                    <button onClick={() => setCurrentView('pipeline')} className="text-xs font-bold text-brand-orange hover:underline">View all</button>
+                </div>
+                <div className="overflow-x-auto flex-1">
+                    <table className="w-full text-left">
+                        <thead className="bg-gray-50 text-gray-400">
+                            <tr>
+                                <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest">{t.full_name}</th>
+                                <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest">{t.status}</th>
+                                <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest">{t.value}</th>
+                                <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest">Added</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-50">
+                            {stats.recentLeads.map(lead => (
+                                <tr key={lead.id} onClick={() => setSelectedLead(lead)} className="hover:bg-beige-50/50 cursor-pointer transition-colors group">
+                                    <td className="px-4 py-3">
+                                        <div className="font-bold text-gray-800 text-sm">{lead.name}</div>
+                                        <div className="text-[10px] text-gray-400 font-bold">{lead.phone || lead.email}</div>
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold text-white shadow-sm inline-block min-w-[70px] text-center ${getStatusColor(lead.status)}`}>
+                                            {lead.status}
+                                        </span>
+                                    </td>
+                                    <td className="px-4 py-3 font-mono font-bold text-gray-700 text-sm">
+                                        ${(lead.value || Number(lead.budget) || 0).toLocaleString()}
+                                    </td>
+                                    <td className="px-4 py-3 text-xs text-gray-400 font-bold">
+                                        {lead.age}
+                                    </td>
+                                </tr>
+                            ))}
+                            {stats.recentLeads.length === 0 && (
+                                <tr>
+                                    <td colSpan={4} className="py-20 text-center text-gray-400 italic">No recent leads found.</td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
+        <style>{`
+            @keyframes swing {
+                0% { transform: rotate(0); }
+                10% { transform: rotate(10deg); }
+                30% { transform: rotate(-10deg); }
+                45% { transform: rotate(5deg); }
+                55% { transform: rotate(-5deg); }
+                60% { transform: rotate(0); }
+            }
+            .animate-swing {
+                animation: swing 2s ease infinite;
+                transform-origin: top center;
+            }
+        `}</style>
     </div>
   );
 
   const renderPipeline = () => {
     const { stages: activeConfig } = activePipelineConfig;
+    const leadsInCurrentPipeline = leads.filter(l => activeConfig.some(s => s.id === l.status));
+    const uniqueSources = Array.from(new Set(['Manual', ...leadsInCurrentPipeline.map(l => l.source).filter(Boolean)]));
+
     return (
       <div className="p-8 h-screen flex flex-col overflow-hidden animate-in fade-in">
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4 shrink-0">
@@ -955,13 +1041,98 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                   <div className="flex bg-white p-1.5 rounded-xl border border-beige-300 shadow-sm gap-1.5">
                       <button onClick={() => handleExportLeads(filteredLeads, "pipeline_leads")} className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-brand-orange hover:bg-orange-50 transition-all"><Download size={14}/> {t.export_leads}</button>
                       <button onClick={() => importInputRef.current?.click()} className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-brand-orange hover:bg-orange-50 transition-all"><Upload size={14}/> {t.import_leads}</button>
-                      <div className="w-px bg-beige-300 mx-1 self-stretch my-1.5"></div>
-                      <button onClick={() => setPipelineView('pipeline')} className={`p-2 rounded-lg transition-all ${pipelineView === 'pipeline' ? 'bg-brand-orange text-white shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}><PipelineIcon size={18}/></button>
-                      <button onClick={() => setPipelineView('table')} className={`p-2 rounded-lg transition-all ${pipelineView === 'table' ? 'bg-brand-orange text-white shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}><TableIcon size={18}/></button>
                   </div>
                   <button onClick={() => handleOpenModal(activeConfig[0]?.id || 'New')} className="bg-brand-orange hover:bg-orange-700 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg transition-all flex items-center gap-2 shadow-orange-500/20"><Plus size={20}/> {t.new_lead}</button>
               </div>
           </div>
+
+          <div className="flex flex-col gap-4 mb-6 shrink-0">
+              <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <input 
+                    type="text" 
+                    placeholder="Search by name, phone, or city..."
+                    value={pipelineSearch}
+                    onChange={(e) => setPipelineSearch(e.target.value)}
+                    className="w-full bg-white border border-beige-400 rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-4 focus:ring-brand-orange/5 font-medium transition-all shadow-sm"
+                  />
+              </div>
+              
+              <div className="flex flex-wrap items-center gap-3">
+                  <button 
+                    onClick={togglePipelineView} 
+                    className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-beige-300 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-sm hover:border-brand-orange hover:bg-orange-50/50 group active:scale-95"
+                  >
+                      {pipelineView === 'pipeline' ? (
+                        <>
+                          <List size={16} className="text-gray-400 group-hover:text-brand-orange" />
+                          <span>{t.list_view}</span>
+                        </>
+                      ) : (
+                        <>
+                          <LayoutGrid size={16} className="text-gray-400 group-hover:text-brand-orange" />
+                          <span>{t.kanban_view}</span>
+                        </>
+                      )}
+                  </button>
+
+                  <div className="flex items-center p-2 text-gray-400 shrink-0 hover:text-gray-600 cursor-pointer transition-colors">
+                      <SlidersHorizontal size={18} />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[160px] max-w-[220px]">
+                      <select 
+                        value={pipelineStatusFilter}
+                        onChange={(e) => setPipelineStatusFilter(e.target.value)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="All">All Status ({leadsInCurrentPipeline.length})</option>
+                          {activeConfig.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[130px] max-w-[180px]">
+                      <select 
+                        value={pipelinePriorityFilter}
+                        onChange={(e) => setPipelinePriorityFilter(e.target.value)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="All">All Priority</option>
+                          <option value="High">High</option>
+                          <option value="Medium">Medium</option>
+                          <option value="Low">Low</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[130px] max-w-[180px]">
+                      <select 
+                        value={pipelineSourceFilter}
+                        onChange={(e) => setPipelineSourceFilter(e.target.value)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="All">All Sources</option>
+                          {uniqueSources.map(s => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[130px] max-w-[180px]">
+                      <select 
+                        value={pipelineSortOrder}
+                        onChange={(e) => setPipelineSortOrder(e.target.value as any)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="newest">Newest First</option>
+                          <option value="oldest">Oldest First</option>
+                          <option value="value">Value (High to Low)</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+              </div>
+          </div>
+
           <div className="flex-1 overflow-hidden">
               {pipelineView === 'pipeline' ? (
                   <div className="flex gap-6 h-full overflow-x-auto pb-4 scrollbar-hide">
@@ -969,12 +1140,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                           const stageLeads = (filteredLeads || []).filter(l => l.status === stage.id);
                           return (
                               <div key={stage.id} className="w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm shrink-0">
-                                  <div className="p-4 border-b border-beige-300 bg-white flex justify-between items-center shrink-0">
-                                      <div className="flex items-center gap-2">
-                                          <div className={`w-3 h-3 rounded-full ${stage.color}`}></div>
-                                          <h3 className="font-bold text-gray-700">{stage.label}</h3>
-                                          <span className="text-[10px] font-bold bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">{stageLeads.length}</span>
-                                      </div>
+                                  <div className={`p-4 ${stage.color} flex justify-between items-center shrink-0 shadow-sm`}>
+                                      <h3 className="font-bold text-white text-sm uppercase tracking-widest">{stage.label}</h3>
+                                      <span className="text-xs font-bold text-white opacity-80">{stageLeads.length}</span>
                                   </div>
                                   <div className="flex-1 overflow-y-auto p-4 space-y-4">{stageLeads.map(lead => <LeadCard key={lead.id} lead={lead} onClick={setSelectedLead} onUpdate={handleUpdateLead} />)}</div>
                               </div>
@@ -982,13 +1150,43 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                       })}
                   </div>
               ) : (
-                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm">
-                      <table className="w-full text-left">
-                          <thead className="bg-gray-50 border-b border-gray-100 sticky top-0 z-10"><tr><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.full_name}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.status}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.value}</th></tr></thead>
+                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm animate-in fade-in duration-300">
+                      <table className="w-full text-left border-collapse">
+                          <thead className="bg-gray-50/80 backdrop-blur sticky top-0 z-10 border-b border-gray-100">
+                            <tr>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.full_name}</th>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.status}</th>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.value}</th>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest text-right">{t.actions}</th>
+                            </tr>
+                          </thead>
                           <tbody className="divide-y divide-gray-50">
                               {(filteredLeads || []).map(lead => (
-                                  <tr key={lead.id} onClick={() => setSelectedLead(lead)} className="hover:bg-beige-100/30 transition-colors cursor-pointer"><td className="px-6 py-4 font-bold text-gray-800">{lead.name}</td><td className="px-6 py-4"><span className={`px-2 py-1 rounded-full text-[10px] font-bold text-white ${getStatusColor(lead.status)}`}>{lead.status}</span></td><td className="px-6 py-4 font-bold text-gray-900">${(lead.value || lead.budget || 0).toLocaleString()}</td></tr>
+                                  <tr key={lead.id} onClick={() => setSelectedLead(lead)} className="hover:bg-beige-100/30 transition-colors cursor-pointer group">
+                                    <td className="px-6 py-4">
+                                        <div className="font-bold text-gray-800">{lead.name}</div>
+                                        <div className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">{lead.phone || lead.email || '-'}</div>
+                                    </td>
+                                    <td className="px-6 py-4">
+                                      <span className={`px-2 py-1 rounded text-[10px] font-bold text-white shadow-sm inline-block min-w-[80px] text-center ${getStatusColor(lead.status)}`}>
+                                        {lead.status}
+                                      </span>
+                                    </td>
+                                    <td className="px-6 py-4 font-mono font-bold text-gray-900 text-sm">
+                                        ${(lead.value || Number(lead.budget) || 0).toLocaleString()}
+                                    </td>
+                                    <td className="px-6 py-4 text-right">
+                                        <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <ChevronRight size={18} className="text-gray-300" />
+                                        </div>
+                                    </td>
+                                  </tr>
                               ))}
+                              {filteredLeads.length === 0 && (
+                                  <tr>
+                                      <td colSpan={4} className="px-6 py-20 text-center text-gray-400 italic font-medium">No results match your filters.</td>
+                                  </tr>
+                              )}
                           </tbody>
                       </table>
                   </div>
@@ -1002,10 +1200,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     const activeWorkflow = (projectCatalog || []).find(p => p.id === activeProjectWorkflowId) || (projectCatalog || [])[0];
     const { stages: workflowStages } = activePipelineConfig;
     const projectLeads = leads.filter(l => workflowStages.some(s => s.id === l.status));
+    const uniqueSources = Array.from(new Set(['Manual', ...projectLeads.map(l => l.source).filter(Boolean)]));
 
     return (
       <div className="p-8 h-screen flex flex-col overflow-hidden animate-in fade-in">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end mb-6 gap-4 shrink-0">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4 shrink-0">
               <div className="flex items-center gap-4">
                   <div className="relative">
                       <button onClick={() => setIsProjectWorkflowSelectorOpen(!isProjectWorkflowSelectorOpen)} className="flex items-center gap-3 bg-white border border-beige-300 rounded-xl px-5 py-2.5 shadow-sm hover:bg-gray-50 transition-all group min-w-[240px]">
@@ -1033,26 +1232,148 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               </div>
               <div className="flex items-center gap-3">
                   <div className="flex bg-white p-1.5 rounded-xl border border-beige-300 shadow-sm gap-1.5">
-                      <button onClick={() => handleExportLeads(projectLeads, `${activeWorkflow?.name || 'Projects'}_export`)} className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-brand-orange hover:bg-orange-50 transition-all"><Download size={14}/> {t.export_data}</button>
+                      <button onClick={() => handleExportLeads(projectLeads, `projects_export`)} className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-brand-orange hover:bg-orange-50 transition-all"><Download size={14}/> {t.export_data}</button>
                       <button onClick={() => importInputRef.current?.click()} className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-brand-orange hover:bg-orange-50 transition-all"><Upload size={14}/> {t.import_data}</button>
                   </div>
                   <button onClick={() => handleOpenModal(workflowStages[0]?.id || 'S0 New')} className="bg-brand-orange hover:bg-orange-700 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg transition-all flex items-center gap-2"><Plus size={20}/> {t.new_client}</button>
               </div>
           </div>
-          <div className="flex-1 overflow-x-auto pb-4 scrollbar-hide">
-              <div className="flex gap-6 h-full min-w-max">
-                  {(workflowStages || []).map(stage => {
-                      const stageLeads = leads.filter(l => l.status === stage.id);
-                      return (
-                          <div key={stage.id} className="w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm">
-                              <div className="p-4 border-b border-beige-300 bg-white flex justify-between items-center shrink-0">
-                                  <div className="flex items-center gap-2"><div className={`w-3 h-3 rounded-full ${stage.color}`}></div><h3 className="font-bold text-gray-700">{stage.label}</h3><span className="text-[10px] font-bold bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">{stageLeads.length}</span></div>
-                              </div>
-                              <div className="flex-1 overflow-y-auto p-4 space-y-4">{stageLeads.map(lead => <LeadCard key={lead.id} lead={lead} onClick={setSelectedLead} onUpdate={handleUpdateLead} />)}</div>
-                          </div>
-                      );
-                  })}
+
+          <div className="flex flex-col gap-4 mb-6 shrink-0">
+              <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <input 
+                    type="text" 
+                    placeholder="Search projects..."
+                    value={pipelineSearch}
+                    onChange={(e) => setPipelineSearch(e.target.value)}
+                    className="w-full bg-white border border-beige-400 rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-4 focus:ring-brand-orange/5 font-medium transition-all shadow-sm"
+                  />
               </div>
+              
+              <div className="flex flex-wrap items-center gap-3">
+                  <button 
+                    onClick={togglePipelineView} 
+                    className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-beige-300 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-sm hover:border-brand-orange hover:bg-orange-50/50 group active:scale-95"
+                  >
+                      {pipelineView === 'pipeline' ? (
+                        <>
+                          <List size={16} className="text-gray-400 group-hover:text-brand-orange" />
+                          <span>{t.list_view}</span>
+                        </>
+                      ) : (
+                        <>
+                          <LayoutGrid size={16} className="text-gray-400 group-hover:text-brand-orange" />
+                          <span>{t.kanban_view}</span>
+                        </>
+                      )}
+                  </button>
+
+                  <div className="flex items-center p-2 text-gray-400 shrink-0 hover:text-gray-600 cursor-pointer transition-colors">
+                      <SlidersHorizontal size={18} />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[160px] max-w-[220px]">
+                      <select 
+                        value={pipelineStatusFilter}
+                        onChange={(e) => setPipelineStatusFilter(e.target.value)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="All">All Stages ({projectLeads.length})</option>
+                          {workflowStages.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[130px] max-w-[180px]">
+                      <select 
+                        value={pipelinePriorityFilter}
+                        onChange={(e) => setPipelinePriorityFilter(e.target.value)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="All">All Priority</option>
+                          <option value="High">High</option>
+                          <option value="Medium">Medium</option>
+                          <option value="Low">Low</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+
+                  <div className="relative flex-1 min-w-[130px] max-w-[180px]">
+                      <select 
+                        value={pipelineSortOrder}
+                        onChange={(e) => setPipelineSortOrder(e.target.value as any)}
+                        className="appearance-none w-full bg-[#e8e4db] border border-beige-400 rounded-xl pl-4 pr-10 py-2.5 text-[11px] font-bold text-gray-700 focus:outline-none shadow-sm hover:bg-beige-300/60 cursor-pointer"
+                      >
+                          <option value="newest">Newest First</option>
+                          <option value="oldest">Oldest First</option>
+                          <option value="value">Value (High to Low)</option>
+                      </select>
+                      <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+                  </div>
+              </div>
+          </div>
+
+          <div className="flex-1 overflow-hidden">
+              {pipelineView === 'pipeline' ? (
+                  <div className="flex gap-6 h-full overflow-x-auto pb-4 scrollbar-hide">
+                      {(workflowStages || []).map(stage => {
+                          const stageLeads = filteredLeads.filter(l => l.status === stage.id);
+                          return (
+                              <div key={stage.id} className="w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm shrink-0">
+                                  <div className={`p-4 ${stage.color} flex justify-between items-center shrink-0 shadow-sm`}>
+                                      <h3 className="font-bold text-white text-sm uppercase tracking-widest">{stage.label}</h3>
+                                      <span className="text-xs font-bold text-white opacity-80">{stageLeads.length}</span>
+                                  </div>
+                                  <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                                      {stageLeads.map(lead => <LeadCard key={lead.id} lead={lead} onClick={setSelectedLead} onUpdate={handleUpdateLead} />)}
+                                  </div>
+                              </div>
+                          );
+                      })}
+                  </div>
+              ) : (
+                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm animate-in fade-in duration-300">
+                      <table className="w-full text-left border-collapse">
+                          <thead className="bg-gray-50/80 backdrop-blur sticky top-0 z-10 border-b border-gray-100">
+                            <tr>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.full_name}</th>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.status}</th>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.value}</th>
+                              <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest text-right">{t.actions}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-50">
+                              {filteredLeads.map(lead => (
+                                  <tr key={lead.id} onClick={() => setSelectedLead(lead)} className="hover:bg-beige-100/30 transition-colors cursor-pointer group">
+                                    <td className="px-6 py-4">
+                                        <div className="font-bold text-gray-800">{lead.name}</div>
+                                        <div className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">{lead.phone || lead.email || '-'}</div>
+                                    </td>
+                                    <td className="px-6 py-4">
+                                      <span className={`px-2 py-1 rounded text-[10px] font-bold text-white shadow-sm inline-block min-w-[80px] text-center ${getStatusColor(lead.status)}`}>
+                                        {lead.status}
+                                      </span>
+                                    </td>
+                                    <td className="px-6 py-4 font-mono font-bold text-gray-900 text-sm">
+                                        ${(lead.value || Number(lead.budget) || 0).toLocaleString()}
+                                    </td>
+                                    <td className="px-6 py-4 text-right">
+                                        <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <ChevronRight size={18} className="text-gray-300" />
+                                        </div>
+                                    </td>
+                                  </tr>
+                              ))}
+                              {filteredLeads.length === 0 && (
+                                  <tr>
+                                      <td colSpan={4} className="px-6 py-20 text-center text-gray-400 italic font-medium">No projects match your filters.</td>
+                                  </tr>
+                              )}
+                          </tbody>
+                      </table>
+                  </div>
+              )}
           </div>
       </div>
     );
@@ -1119,41 +1440,72 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                   <div className="text-2xl font-bold text-brand-green">${paidAmount.toLocaleString()}</div>
               </div>
               <div className="bg-white p-6 rounded-2xl border border-beige-300 shadow-sm border-l-4 border-l-brand-yellow">
-                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{t.pending_overdue}</div>
+                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{t.total_pending}</div>
                   <div className="text-2xl font-bold text-brand-yellow">${pendingAmount.toLocaleString()}</div>
               </div>
           </div>
 
           <div className="bg-white rounded-2xl shadow-sm border border-beige-300 overflow-hidden"><table className="w-full text-left"><thead className="bg-gray-50 border-b border-gray-100"><tr><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest opacity-100">{t.invoice_num}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest opacity-100">{t.client}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest opacity-100">{t.amount}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest opacity-100">{t.status}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest opacity-100">{t.actions}</th></tr></thead><tbody className="divide-y">{(invoices || []).map(inv => (<tr key={inv.id} className="hover:bg-gray-50/50 transition-colors"><td className="px-6 py-4 font-mono text-gray-700 font-bold">{inv.invoice_number}</td><td className="px-6 py-4 font-bold text-gray-800">{inv.client_name}</td><td className="px-6 py-4 text-gray-900 font-bold">${inv.amount?.toLocaleString()}</td><td className="px-6 py-4 text-right"><span className={`px-2 py-1 rounded text-xs font-bold border ${inv.status === 'Paid' ? 'bg-green-100 text-green-800 border-green-200' : inv.status === 'Overdue' ? 'bg-red-100 text-red-800 border-red-200' : 'bg-yellow-100 text-yellow-800 border-yellow-200'}`}>{inv.status}</span></td><td className="px-6 py-4 text-right flex justify-end gap-2"><button onClick={() => openInvoiceModal(inv)} className="p-2 text-gray-400 hover:text-brand-orange hover:bg-orange-50 rounded-lg transition-all"><Edit2 size={16}/></button><button onClick={() => handleDeleteInvoice(inv.id)} className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold border border-red-100 transition-all shadow-sm">{t.delete}</button></td></tr>))}</tbody></table></div>
           {isInvoiceModalOpen && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"><div className="bg-[#fcfbf9] rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200"><div className="flex justify-between items-center px-6 py-4 border-b border-beige-300"><h2 className="text-xl font-bold text-gray-800">{isEditingInvoice ? t.edit + ' Invoice' : t.new_invoice}</h2><button onClick={() => setIsInvoiceModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={20}/></button></div><form onSubmit={handleSaveInvoice} className="p-6 space-y-4 text-left"><div><label className="block text-sm font-bold text-gray-700 mb-1">{t.client}</label><input required value={invoiceForm.client_name} onChange={e => setInvoiceForm({...invoiceForm, client_name: e.target.value})} className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2 text-gray-800 font-bold" /></div><div className="grid grid-cols-2 gap-4"><div><label className="block text-sm font-bold text-gray-700 mb-1">{t.amount}</label><input type="number" required value={invoiceForm.amount} onChange={e => setInvoiceForm({...invoiceForm, amount: Number(e.target.value)})} className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2 text-gray-800 font-bold" /></div><div><label className="block text-sm font-bold text-gray-700 mb-1">{t.status}</label><select value={invoiceForm.status} onChange={e => setInvoiceForm({...invoiceForm, status: e.target.value as any})} className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2 text-gray-800 font-bold"><option value="Pending">Pending</option><option value="Paid">Paid</option><option value="Overdue">Overdue</option></select></div></div><button type="submit" className="w-full bg-brand-orange text-white py-3 rounded-xl font-bold hover:bg-orange-700 mt-4 shadow-sm transition-all">{t.save_invoice}</button></form></div></div>
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"><div className="bg-[#fcfbf9] rounded-xl shadow-2xl w-full max-md overflow-hidden animate-in zoom-in-95 duration-200"><div className="flex justify-between items-center px-6 py-4 border-b border-beige-300"><h2 className="text-xl font-bold text-gray-800">{isEditingInvoice ? t.edit + ' Invoice' : t.new_invoice}</h2><button onClick={() => setIsInvoiceModalOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={20}/></button></div><form onSubmit={handleSaveInvoice} className="p-6 space-y-4 text-left"><div><label className="block text-sm font-bold text-gray-700 mb-1">{t.client}</label><input required value={invoiceForm.client_name} onChange={e => setInvoiceForm({...invoiceForm, client_name: e.target.value})} className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2 text-gray-800 font-bold" /></div><div className="grid grid-cols-2 gap-4"><div><label className="block text-sm font-bold text-gray-700 mb-1">{t.amount}</label><input type="number" required value={invoiceForm.amount} onChange={e => setInvoiceForm({...invoiceForm, amount: Number(e.target.value)})} className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2 text-gray-800 font-bold" /></div><div><label className="block text-sm font-bold text-gray-700 mb-1">{t.status}</label><select value={invoiceForm.status} onChange={e => setInvoiceForm({...invoiceForm, status: e.target.value as any})} className="w-full bg-white border border-gray-300 rounded-lg px-4 py-2 text-gray-800 font-bold"><option value="Pending">Pending</option><option value="Paid">Paid</option><option value="Overdue">Overdue</option></select></div></div><button type="submit" className="w-full bg-brand-orange text-white py-3 rounded-xl font-bold hover:bg-orange-700 mt-4 shadow-sm transition-all">{t.save_invoice}</button></form></div></div>
           )}
       </div>
     );
   };
 
   const renderSheetConnector = () => (
-    <div className="p-8 max-w-5xl mx-auto space-y-8 animate-in fade-in">
-        <div>
-            <h2 className="text-3xl font-bold text-gray-800 tracking-tight">{t.lead_sync_title}</h2>
-            <p className="text-gray-500 mt-1">{t.lead_sync_desc}</p>
+    <div className="p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+            <div>
+                <h2 className="text-3xl font-bold text-gray-800 tracking-tight">{t.lead_sync_title}</h2>
+                <p className="text-gray-500 mt-1">{t.lead_sync_desc}</p>
+            </div>
+            {isSheetConnected && (
+                <div className="flex items-center gap-4 bg-white border border-beige-300 px-4 py-2 rounded-xl shadow-sm">
+                    <div className="flex items-center gap-2">
+                        <div className={`w-2 h-2 rounded-full ${autoSyncEnabled ? 'bg-green-500' : 'bg-gray-300'}`}></div>
+                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{t.auto_sync}</span>
+                    </div>
+                    <button 
+                        onClick={handleToggleAutoSync} 
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${autoSyncEnabled ? 'bg-brand-orange' : 'bg-gray-200'}`}
+                    >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${autoSyncEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                    </button>
+                </div>
+            )}
         </div>
 
         <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-8 shadow-sm">
-            <div className="flex items-center gap-3 mb-6">
-                <div className="bg-brand-orange/10 p-2 rounded-xl text-brand-orange">
-                    <Database size={24} />
+            <div className="flex items-center justify-between mb-8 border-b border-beige-200 pb-6">
+                <div className="flex items-center gap-3">
+                    <div className="bg-brand-orange/10 p-2.5 rounded-xl text-brand-orange shadow-inner">
+                        <Database size={24} />
+                    </div>
+                    <div>
+                        <h3 className="text-xl font-bold text-gray-800">{t.google_sheets_connector}</h3>
+                        {lastSyncTime && <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">{t.last_sync}: {lastSyncTime}</p>}
+                    </div>
                 </div>
-                <h3 className="text-xl font-bold text-gray-800">{t.google_sheets_connector}</h3>
+                {isSheetConnected && (
+                    <button 
+                        onClick={runAutoSync} 
+                        disabled={isSyncing}
+                        className="flex items-center gap-2 bg-gray-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold hover:bg-gray-800 transition-all shadow-lg disabled:opacity-50"
+                    >
+                        {isSyncing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                        {t.sync_leads}
+                    </button>
+                )}
             </div>
 
             <div className="space-y-6">
-                <div className="bg-white p-6 rounded-xl border border-beige-200">
-                    <h4 className="font-bold text-gray-700 mb-3 flex items-center gap-2"><Globe size={18} className="text-brand-blue"/> {t.how_it_works}</h4>
-                    <ul className="space-y-2 text-sm text-gray-600">
-                        <li className="flex items-start gap-2"><div className="w-5 h-5 bg-brand-orange/10 text-brand-orange rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold">1</div> {t.step1}</li>
-                        <li className="flex items-start gap-2"><div className="w-5 h-5 bg-brand-orange/10 text-brand-orange rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold">2</div> {t.step2}</li>
-                        <li className="flex items-start gap-2"><div className="w-5 h-5 bg-brand-orange/10 text-brand-orange rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold">3</div> {t.step3}</li>
+                <div className="bg-white p-6 rounded-xl border border-beige-200 shadow-inner">
+                    <h4 className="font-bold text-gray-700 mb-4 flex items-center gap-2"><Globe size={18} className="text-brand-blue"/> {t.how_it_works}</h4>
+                    <ul className="space-y-3 text-sm text-gray-600">
+                        <li className="flex items-start gap-3"><div className="w-6 h-6 bg-brand-orange/10 text-brand-orange rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold border border-brand-orange/20">1</div> <span>{t.step1}</span></li>
+                        <li className="flex items-start gap-3"><div className="w-6 h-6 bg-brand-orange/10 text-brand-orange rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold border border-brand-orange/20">2</div> <span>{t.step2}</span></li>
+                        <li className="flex items-start gap-3"><div className="w-6 h-6 bg-brand-orange/10 text-brand-orange rounded-full flex items-center justify-center shrink-0 text-[10px] font-bold border border-brand-orange/20">3</div> <span>{t.step3}</span></li>
                     </ul>
                 </div>
 
@@ -1165,81 +1517,168 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                             value={googleSheetUrl}
                             onChange={(e) => setGoogleSheetUrl(e.target.value)}
                             disabled={isSheetConnected}
-                            className={`w-full p-3.5 rounded-xl border font-medium text-sm focus:outline-none transition-all ${isSheetConnected ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-white border-beige-300 focus:border-brand-orange focus:ring-4 focus:ring-brand-orange/10'}`}
+                            className={`w-full p-4 rounded-xl border font-bold text-sm focus:outline-none transition-all shadow-sm ${isSheetConnected ? 'bg-beige-100 text-gray-500 border-beige-200' : 'bg-white border-beige-300 focus:border-brand-orange focus:ring-4 focus:ring-brand-orange/5'}`}
                         />
                     </div>
                     {isSheetConnected ? (
-                        <button onClick={handleDisconnectSheet} className="px-6 py-3.5 bg-red-50 text-red-600 border border-red-100 rounded-xl font-bold text-sm hover:bg-red-600 hover:text-white transition-all">
+                        <button onClick={handleDisconnectSheet} className="px-8 py-4 bg-red-50 text-red-600 border border-red-100 rounded-xl font-bold text-sm hover:bg-red-600 hover:text-white transition-all shadow-sm">
                             {t.disconnect}
                         </button>
                     ) : (
-                        <button onClick={handleSaveSheetUrl} disabled={isSyncing || !googleSheetUrl} className="px-8 py-3.5 bg-gray-900 text-white rounded-xl font-bold text-sm hover:bg-gray-800 transition-all flex items-center gap-2 disabled:opacity-50">
+                        <button 
+                            onClick={handleSaveSheetUrl} 
+                            disabled={isSyncing || !googleSheetUrl} 
+                            className="px-10 py-4 bg-gray-900 text-white rounded-xl font-bold text-sm hover:bg-gray-800 transition-all flex items-center gap-2 disabled:opacity-50 shadow-xl"
+                        >
                             {isSyncing ? <Loader2 size={18} className="animate-spin" /> : t.connect}
                         </button>
                     )}
                 </div>
-
-                {isSheetConnected && (
-                    <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-beige-200">
-                        <div className="flex items-center gap-6">
-                            <div className="flex flex-col">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{t.last_sync}</span>
-                                <span className="text-sm font-bold text-gray-700 flex items-center gap-2">
-                                    {lastSyncTime || 'Never'}
-                                    <button onClick={runAutoSync} disabled={isSyncing} className={`text-brand-orange hover:bg-orange-50 p-1 rounded transition-colors ${isSyncing ? 'animate-spin' : ''}`}>
-                                        <RefreshCw size={14} />
-                                    </button>
-                                </span>
-                            </div>
-                            <div className="flex flex-col">
-                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{t.auto_sync}</span>
-                                <button onClick={handleToggleAutoSync} className="flex items-center gap-2 group">
-                                    {autoSyncEnabled ? <div className="text-brand-green flex items-center gap-1 font-bold text-sm"><Check size={16}/> Active</div> : <div className="text-gray-400 flex items-center gap-1 font-bold text-sm">Disabled</div>}
-                                </button>
-                            </div>
-                        </div>
-                        <button onClick={handleSyncToCrm} disabled={isSyncing || externalLeads.length === 0} className="bg-brand-orange text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-orange-500/20 hover:bg-orange-700 transition-all flex items-center gap-2">
-                            <Zap size={18} /> {t.sync_leads}
-                        </button>
-                    </div>
-                )}
             </div>
         </div>
 
         {isSheetConnected && (
-            <div className="bg-white rounded-2xl border border-beige-300 shadow-sm overflow-hidden animate-in slide-in-from-top-4">
-                <div className="px-6 py-4 border-b border-beige-200 flex justify-between items-center">
-                    <h3 className="font-bold text-gray-800 flex items-center gap-2"><List size={18} className="text-brand-blue" /> {t.sheet_preview}</h3>
-                    <span className="text-xs font-bold bg-gray-100 text-gray-500 px-2 py-1 rounded-full">{externalLeads.length} leads found</span>
+            <div className="bg-white rounded-2xl border border-beige-300 shadow-sm overflow-hidden animate-in slide-in-from-bottom-4">
+                <div className="p-6 border-b border-beige-100 bg-gray-50/50 flex justify-between items-center">
+                    <h3 className="font-bold text-gray-800 flex items-center gap-2"><List size={18} className="text-gray-400"/> {t.sheet_preview}</h3>
+                    <span className="text-[10px] font-bold bg-white px-2 py-1 rounded-full text-gray-500 border border-beige-200">{externalLeads.length} rows detected</span>
                 </div>
-                <div className="max-h-[400px] overflow-y-auto">
+                <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                        <thead className="bg-gray-50 text-gray-500 font-bold border-b border-gray-100 sticky top-0">
+                        <thead className="bg-white text-gray-400 border-b border-beige-100">
                             <tr>
-                                <th className="px-6 py-3">{t.full_name}</th>
-                                <th className="px-6 py-3">{t.email}</th>
-                                <th className="px-6 py-3">{t.phone}</th>
+                                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.full_name}</th>
+                                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.email}</th>
+                                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.phone}</th>
+                                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.zip_code}</th>
+                                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.city}</th>
+                                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.street_address}</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-50">
-                            {externalLeads.length > 0 ? externalLeads.map((lead, i) => (
-                                <tr key={i} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="px-6 py-3 font-bold text-gray-800">{lead.name}</td>
-                                    <td className="px-6 py-3 text-gray-500">{lead.email}</td>
-                                    <td className="px-6 py-3 text-gray-500">{lead.phone}</td>
+                        <tbody className="divide-y divide-beige-50">
+                            {externalLeads.slice(0, 10).map((row, i) => (
+                                <tr key={i} className="hover:bg-beige-50/30 transition-colors">
+                                    <td className="px-6 py-3.5 font-bold text-gray-800">{row.name}</td>
+                                    <td className="px-6 py-3.5 text-gray-600 font-medium">{row.email}</td>
+                                    <td className="px-6 py-3.5 text-gray-600 font-medium font-mono text-xs">{row.phone}</td>
+                                    <td className="px-6 py-3.5 text-gray-600 font-medium">{row.zip_code}</td>
+                                    <td className="px-6 py-3.5 text-gray-600 font-medium">{row.city}</td>
+                                    <td className="px-6 py-3.5 text-gray-600 font-medium">{row.street_address}</td>
                                 </tr>
-                            )) : (
+                            ))}
+                            {externalLeads.length === 0 && (
                                 <tr>
-                                    <td colSpan={3} className="px-6 py-12 text-center text-gray-400 italic font-bold">{t.no_data_sheet}</td>
+                                    <td colSpan={6} className="px-6 py-12 text-center text-gray-400 italic">{t.no_data_sheet}</td>
                                 </tr>
                             )}
                         </tbody>
                     </table>
                 </div>
+                {externalLeads.length > 10 && (
+                    <div className="p-4 bg-gray-50 border-t border-beige-100 text-center">
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">... and {externalLeads.length - 10} more rows</p>
+                    </div>
+                )}
             </div>
         )}
     </div>
   );
+
+  const renderCustomDatePicker = () => {
+    const handleMonthChange = (offset: number) => {
+        const newDate = new Date(viewDate);
+        newDate.setMonth(newDate.getMonth() + offset);
+        setViewDate(newDate);
+    };
+
+    const year = viewDate.getFullYear();
+    const month = viewDate.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstDayOfMonth = new Date(year, month, 1).getDay();
+
+    const days = [];
+    const prevMonthDays = new Date(year, month, 0).getDate();
+    for (let i = firstDayOfMonth - 1; i >= 0; i--) {
+        days.push({ day: prevMonthDays - i, current: false });
+    }
+    for (let i = 1; i <= daysInMonth; i++) {
+        days.push({ day: i, current: true });
+    }
+    const remaining = 42 - days.length;
+    for (let i = 1; i <= remaining; i++) {
+        days.push({ day: i, current: false });
+    }
+
+    return (
+        <div className="relative">
+            <button 
+                onClick={() => {
+                    setIsDatePickerOpen(!isDatePickerOpen);
+                    if (!isDatePickerOpen) setViewDate(new Date(dashboardDate));
+                }}
+                className={`flex items-center gap-3 bg-white border rounded-lg px-4 py-2 shadow-sm transition-all group ${isDatePickerOpen ? 'border-brand-orange ring-2 ring-brand-orange/10' : 'border-beige-300'}`}
+            >
+                <Calendar size={18} className="text-brand-blue" />
+                <span className="text-sm font-bold text-gray-800">
+                    {dashboardDate.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}
+                </span>
+                <div className="flex items-center gap-1 text-gray-400 ml-2">
+                   <ChevronDown size={14} className={`transition-transform ${isDatePickerOpen ? 'rotate-180' : ''}`} />
+                </div>
+            </button>
+
+            {isDatePickerOpen && (
+                <>
+                    <div className="fixed inset-0 z-40" onClick={() => setIsDatePickerOpen(false)}></div>
+                    <div className="absolute top-full right-0 mt-2 w-72 bg-[#333333] text-white rounded-lg shadow-2xl p-4 z-[50] animate-in fade-in slide-in-from-top-2 border border-white/5">
+                        <div className="flex justify-between items-center mb-6 px-1">
+                            <button className="flex items-center gap-1 font-bold text-sm hover:text-brand-orange transition-colors">
+                                {viewDate.toLocaleString('en-US', { month: 'long', year: 'numeric' })}
+                                <ChevronDown size={14} />
+                            </button>
+                            <div className="flex gap-4 items-center">
+                                <button onClick={() => handleMonthChange(-1)} className="hover:text-brand-orange transition-colors"><ArrowUp size={16} /></button>
+                                <button onClick={() => handleMonthChange(1)} className="hover:text-brand-orange transition-colors"><ArrowDown size={16} /></button>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-7 gap-y-2 text-center mb-2">
+                            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
+                                <div key={d} className="text-[11px] font-bold text-[#3B82F6]">{d}</div>
+                            ))}
+                            {days.map((d, i) => {
+                                const isSelected = d.current && 
+                                    d.day === dashboardDate.getDate() && 
+                                    month === dashboardDate.getMonth() && 
+                                    year === dashboardDate.getFullYear();
+                                
+                                return (
+                                    <button 
+                                        key={i} 
+                                        disabled={!d.current}
+                                        onClick={() => {
+                                            const selected = new Date(year, month, d.day);
+                                            setDashboardDate(selected);
+                                            setIsDatePickerOpen(false);
+                                        }}
+                                        className={`text-xs h-8 flex items-center justify-center rounded transition-all ${!d.current ? 'text-gray-500' : isSelected ? 'bg-brand-blue text-white font-bold' : 'hover:bg-white/10'}`}
+                                    >
+                                        {d.day}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="flex justify-between items-center pt-3 border-t border-white/10 mt-2">
+                            <button onClick={() => { setDashboardDate(new Date()); setIsDatePickerOpen(false); }} className="text-[#3B82F6] text-sm font-bold hover:text-blue-400">Clear</button>
+                            <button onClick={() => { setDashboardDate(new Date()); setIsDatePickerOpen(false); }} className="text-[#3B82F6] text-sm font-bold hover:text-blue-400">Today</button>
+                        </div>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-beige-200 font-sans text-gray-800 flex">
@@ -1256,7 +1695,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                  {currentView === 'projects' && renderProjects()}
                  {currentView === 'stock' && renderStock()} 
                  {currentView === 'billing' && renderBilling()}
-                 {currentView === 'calendar' && <div className="p-8"><CalendarView leads={leads} language={language} t={t} /></div>}
+                 {currentView === 'calendar' && <div className="p-8"><CalendarView leads={leads} language={language} t={t} onLeadClick={setSelectedLead} /></div>}
                  {currentView === 'settings' && <Settings onBack={() => { fetchSettings(user); setCurrentView('home'); }} userProfile={userProfile} />}
                  {currentView === 'profile' && <Profile onBack={() => setCurrentView('home')} leads={leads} user={user} userProfile={userProfile} onUpdateLeads={() => fetchLeads(user, userProfile)} t={t}/>}
                  {currentView === 'facebook_leads' && renderSheetConnector()}

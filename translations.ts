@@ -15,6 +15,8 @@ export const translations = {
     active_pipeline_leads: "Active Pipeline Leads",
     clients: "Clients",
     no_recent_activity: "No recent activity.",
+    forecast_projection: "Forecast Projection",
+    forecast_desc: "Estimated revenue from active Qualified & Quoted leads.",
     
     home: "Home",
     sales_pipeline: "Sales Pipeline",
@@ -42,6 +44,7 @@ export const translations = {
     
     total_invoiced: "Total Invoiced",
     total_paid: "Total Paid",
+    total_pending: "Total Pending",
     pending_overdue: "Pending/Overdue",
     
     system_settings: "System Settings",
@@ -90,6 +93,12 @@ export const translations = {
     sheet_preview: "Sheet Preview",
     no_data_sheet: "No data found in sheet.",
     sync_leads: "Sync Leads",
+    zip_code: "Zip Code",
+    street_address: "Street Address",
+
+    // Webhook
+    webhook_url: "Webhook URL (Facebook Lead Ads)",
+    copy_webhook: "Copy Webhook URL",
 
     // Profile
     profile_title: "Dashboard Profile",
@@ -146,7 +155,12 @@ export const translations = {
     
     // Calendar specific
     visit: "Visit",
-    installation: "Installation"
+    installation: "Installation",
+
+    // View Toggles
+    view: "View",
+    kanban_view: "Kanban",
+    list_view: "List"
   },
   fr: {
     dashboard: "Tableau de Bord",
@@ -161,6 +175,8 @@ export const translations = {
     active_pipeline_leads: "Leads Actifs dans le Pipeline",
     clients: "Clients",
     no_recent_activity: "Aucune activité récente.",
+    forecast_projection: "Prévision de revenus",
+    forecast_desc: "Revenus estimés des leads Qualifiés & Devisés.",
     
     home: "Accueil",
     sales_pipeline: "Pipeline de Vente",
@@ -188,6 +204,7 @@ export const translations = {
     
     total_invoiced: "Total Facturé",
     total_paid: "Total Payé",
+    total_pending: "Total En Attente",
     pending_overdue: "En Attente / En Retard",
     
     system_settings: "Paramètres Système",
@@ -217,7 +234,7 @@ export const translations = {
     invoice_num: "N° Facture",
     client: "Client",
     amount: "Montant",
-    status: "Statut",
+    status: "Status",
     due_date: "Date d'échéance",
     unit: "Unité",
 
@@ -227,7 +244,7 @@ export const translations = {
     google_sheets_connector: "Connecteur Google Sheets",
     how_it_works: "Comment ça marche :",
     step1: "Partagez votre Google Sheet avec 'Toute personne disposant du lien peut consulter'",
-    step2: "Collez l'URL ci-dessous",
+    step2: "Partagez l'URL ci-dessous",
     step3: "Le CRM analysera les colonnes 'Nom complet', 'Email' et 'Téléphone'",
     connect: "Connecter",
     disconnect: "Déconnecter",
@@ -236,6 +253,12 @@ export const translations = {
     sheet_preview: "Aperçu de la feuille",
     no_data_sheet: "Aucune donnée trouvée dans la feuille.",
     sync_leads: "Synchroniser Leads",
+    zip_code: "Code Postal",
+    street_address: "Adresse",
+
+    // Webhook
+    webhook_url: "URL du Webhook (Facebook Lead Ads)",
+    copy_webhook: "Copier l'URL du Webhook",
 
     // Profile
     profile_title: "Profil du Tableau de Bord",
@@ -292,6 +315,11 @@ export const translations = {
 
     // Calendar specific
     visit: "Visite",
-    installation: "Installation"
+    installation: "Installation",
+
+    // View Toggles
+    view: "Vue",
+    kanban_view: "Pipeline",
+    list_view: "Liste"
   }
 };
