@@ -203,6 +203,7 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
       'High': 'bg-red-600 text-white'
   };
 
+  // Fixed: Made children optional to prevent TypeScript errors in JSX usage
   const AccordionSection = ({ 
     id, 
     title, 
@@ -214,7 +215,7 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
     title: string, 
     icon: React.ReactNode, 
     isOpen: boolean, 
-    children: React.ReactNode 
+    children?: React.ReactNode 
   }) => (
     <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 overflow-hidden mb-5 shadow-sm">
         <button 
