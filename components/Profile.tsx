@@ -253,7 +253,7 @@ export const Profile: React.FC<ProfileProps> = ({ onBack, leads, user, userProfi
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-8 animate-in fade-in duration-300 pb-32">
+    <div className="max-w-6xl mx-auto p-4 lg:p-8 animate-in fade-in duration-300 pb-32">
       <div className="flex items-center gap-2 mb-8">
         <button onClick={onBack} className="flex items-center text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">
           <ArrowLeft size={16} className="mr-1" />
@@ -265,7 +265,7 @@ export const Profile: React.FC<ProfileProps> = ({ onBack, leads, user, userProfi
 
       <div className="space-y-6">
         {/* Account Information */}
-        <div className="bg-[#fcfbf9] rounded-xl p-8 shadow-sm border border-beige-300">
+        <div className="bg-[#fcfbf9] rounded-xl p-6 md:p-8 shadow-sm border border-beige-300">
           <div className="flex justify-between items-start mb-6">
               <div>
                 <h2 className="text-xl font-semibold text-gray-800 mb-1">{t.account_info}</h2>
@@ -309,7 +309,7 @@ export const Profile: React.FC<ProfileProps> = ({ onBack, leads, user, userProfi
 
         {/* Partner Management */}
         {canCreateUsers && (
-          <div className="bg-[#fcfbf9] rounded-xl p-8 shadow-sm border border-beige-300">
+          <div className="bg-[#fcfbf9] rounded-xl p-6 md:p-8 shadow-sm border border-beige-300">
              <div className="flex items-center gap-2 mb-1">
                <Users size={20} className="text-gray-700" />
                <h2 className="text-xl font-semibold text-gray-800">{t.partner_mgmt}</h2>
@@ -404,75 +404,77 @@ export const Profile: React.FC<ProfileProps> = ({ onBack, leads, user, userProfi
                </div>
             </form>
             
-            {/* USER LIST TABLE */}
+            {/* USER LIST TABLE WITH SCROLL */}
             <div className="mt-8 border-t border-beige-300 pt-6">
                 <h3 className="text-lg font-bold text-gray-800 mb-4">
                     {isMainAdmin ? t.all_partners_users : t.my_team_members}
                 </h3>
-                <div className="bg-white rounded-lg border border-gray-200 overflow-hidden shadow-sm">
-                    <table className="w-full text-left text-sm">
-                        <thead className="bg-gray-50 text-gray-600 border-b border-gray-200">
-                            <tr>
-                                <th className="p-3 font-bold w-1/5">{t.full_name}</th>
-                                <th className="p-3 font-bold w-1/5">{t.email}</th>
-                                <th className="p-3 font-bold w-1/12 text-center">{t.role}</th>
-                                <th className="p-3 font-bold w-1/6 text-center">{t.password}</th>
-                                <th className="p-3 font-bold w-1/4">{t.active_permissions}</th>
-                                <th className="p-3 font-bold text-center">{t.actions}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                            {allUsers.map((u) => (
-                                <tr key={u.id} className="hover:bg-gray-50 transition-colors">
-                                    <td className="p-3 font-bold text-gray-800">
-                                        {u.full_name || 'N/A'}
-                                    </td>
-                                    <td className="p-3 text-gray-600 font-medium">{u.email}</td>
-                                    <td className="p-3 text-center">
-                                        {u.permissions?.admin ? (
-                                            <span className="bg-red-100 text-red-800 px-2 py-1 rounded text-xs font-bold border border-red-200">Admin</span>
-                                        ) : (
-                                            <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold border border-blue-200">Partner</span>
-                                        )}
-                                    </td>
-                                    <td className="p-3 text-center">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <span className="font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded text-xs min-w-[80px]">
-                                                {visiblePasswords[u.id] ? (u.temp_password || 'N/A') : '••••••••'}
-                                            </span>
-                                            {u.temp_password && (
-                                                <button onClick={() => togglePasswordVisibility(u.id)} className="text-gray-400 hover:text-gray-600">
-                                                    {visiblePasswords[u.id] ? <EyeOff size={14}/> : <Eye size={14}/>}
-                                                </button>
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td className="p-3">
-                                        {getPermissionLabels(u.permissions)}
-                                    </td>
-                                    <td className="p-3 text-center">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <button 
-                                                onClick={() => openEditModal(u)}
-                                                className="text-gray-400 hover:text-brand-orange transition-colors"
-                                                title={t.edit}
-                                            >
-                                                <Edit2 size={16}/>
-                                            </button>
-                                            <button 
-                                                onClick={() => openDeleteConfirm(u.id, u.full_name)}
-                                                disabled={!!u.permissions?.admin || deletingUserId === u.id}
-                                                className="text-red-400 hover:text-red-600 disabled:opacity-30 transition-colors"
-                                                title={t.delete}
-                                            >
-                                                <Trash2 size={16}/>
-                                            </button>
-                                        </div>
-                                    </td>
+                <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto custom-scrollbar">
+                        <table className="w-full text-left text-sm min-w-[800px]">
+                            <thead className="bg-gray-50 text-gray-600 border-b border-gray-200">
+                                <tr>
+                                    <th className="p-3 font-bold w-1/5">{t.full_name}</th>
+                                    <th className="p-3 font-bold w-1/5">{t.email}</th>
+                                    <th className="p-3 font-bold w-1/12 text-center">{t.role}</th>
+                                    <th className="p-3 font-bold w-1/6 text-center">{t.password}</th>
+                                    <th className="p-3 font-bold w-1/4">{t.active_permissions}</th>
+                                    <th className="p-3 font-bold text-center">{t.actions}</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {allUsers.map((u) => (
+                                    <tr key={u.id} className="hover:bg-gray-50 transition-colors">
+                                        <td className="p-3 font-bold text-gray-800">
+                                            {u.full_name || 'N/A'}
+                                        </td>
+                                        <td className="p-3 text-gray-600 font-medium">{u.email}</td>
+                                        <td className="p-3 text-center">
+                                            {u.permissions?.admin ? (
+                                                <span className="bg-red-100 text-red-800 px-2 py-1 rounded text-xs font-bold border border-red-200">Admin</span>
+                                            ) : (
+                                                <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-bold border border-blue-200">Partner</span>
+                                            )}
+                                        </td>
+                                        <td className="p-3 text-center">
+                                            <div className="flex items-center justify-center gap-2">
+                                                <span className="font-mono text-gray-600 bg-gray-100 px-2 py-1 rounded text-xs min-w-[80px]">
+                                                    {visiblePasswords[u.id] ? (u.temp_password || 'N/A') : '••••••••'}
+                                                </span>
+                                                {u.temp_password && (
+                                                    <button onClick={() => togglePasswordVisibility(u.id)} className="text-gray-400 hover:text-gray-600">
+                                                        {visiblePasswords[u.id] ? <EyeOff size={14}/> : <Eye size={14}/>}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="p-3">
+                                            {getPermissionLabels(u.permissions)}
+                                        </td>
+                                        <td className="p-3 text-center">
+                                            <div className="flex items-center justify-center gap-2">
+                                                <button 
+                                                    onClick={() => openEditModal(u)}
+                                                    className="text-gray-400 hover:text-brand-orange transition-colors"
+                                                    title={t.edit}
+                                                >
+                                                    <Edit2 size={16}/>
+                                                </button>
+                                                <button 
+                                                    onClick={() => openDeleteConfirm(u.id, u.full_name)}
+                                                    disabled={!!u.permissions?.admin || deletingUserId === u.id}
+                                                    className="text-red-400 hover:text-red-600 disabled:opacity-30 transition-colors"
+                                                    title={t.delete}
+                                                >
+                                                    <Trash2 size={16}/>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
           </div>

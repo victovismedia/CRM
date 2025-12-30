@@ -37,18 +37,46 @@
       }
     </script>
     <style>
-      .no-scrollbar::-webkit-scrollbar { display: none; }
-      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-      
-      .glass {
-        background: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.18);
+      /* Force Visible scrollbars for PC & Mobile */
+      ::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f4f1ea;
+        border-radius: 10px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbbfa9;
+        border-radius: 10px;
+        border: 3px solid #f4f1ea;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #D95D39;
+      }
+
+      /* Native scrollbar for Firefox */
+      * {
+        scrollbar-width: auto;
+        scrollbar-color: #cbbfa9 #f4f1ea;
       }
       
       body {
         background-color: #f4f1ea;
+        /* Allow horizontal scroll if needed */
+        overflow-x: auto;
+        margin: 0;
+        padding: 0;
+      }
+
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      
+      /* Utility for forced horizontal scrolling content */
+      .scroll-x-layer {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        width: 100%;
       }
     </style>
   <script type="importmap">

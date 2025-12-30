@@ -1,6 +1,6 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
 import { Lead } from '../types';
-// Import Hammer icon which was used but missing from the import list
 import { ChevronLeft, ChevronRight, Bell, Calendar as CalendarIcon, X, Clock, AlertTriangle, Hammer } from 'lucide-react';
 import { Language } from '../translations';
 
@@ -90,11 +90,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ leads, language, t, 
   }, [leads]);
 
   return (
-    <div className="bg-[#fcfbf9] rounded-xl shadow-sm border border-beige-300 p-6 animate-in fade-in relative">
+    <div className="bg-[#fcfbf9] rounded-xl shadow-sm border border-beige-300 p-4 md:p-6 animate-in fade-in relative overflow-hidden">
        {/* Calendar Header */}
-       <div className="flex justify-between items-center mb-6">
+       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
           <div className="flex items-center gap-4">
-              <h2 className="text-2xl font-bold text-gray-800 capitalize">
+              <h2 className="text-xl md:text-2xl font-bold text-gray-800 capitalize">
                  {new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(currentDate)}
               </h2>
               <div className="flex gap-2">
@@ -103,10 +103,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ leads, language, t, 
               </div>
           </div>
           
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
               <button 
                 onClick={() => setShowReminders(!showReminders)}
-                className={`p-3 rounded-xl transition-all relative flex items-center gap-2 font-bold text-sm
+                className={`w-full sm:w-auto p-3 rounded-xl transition-all relative flex items-center justify-center gap-2 font-bold text-sm
                     ${upcomingReminders.length > 0 ? 'bg-orange-50 text-brand-orange border border-brand-orange/20' : 'bg-gray-50 text-gray-400 border border-gray-100'}`}
               >
                   <Bell size={20} className={upcomingReminders.length > 0 ? 'animate-swing' : ''} />
@@ -121,7 +121,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ leads, language, t, 
               {showReminders && (
                   <>
                     <div className="fixed inset-0 z-[60]" onClick={() => setShowReminders(false)}></div>
-                    <div className="absolute top-full right-0 mt-3 w-80 bg-white rounded-2xl shadow-2xl border border-beige-300 z-[70] overflow-hidden animate-in slide-in-from-top-2">
+                    <div className="absolute top-full right-0 mt-3 w-[280px] sm:w-80 bg-white rounded-2xl shadow-2xl border border-beige-300 z-[70] overflow-hidden animate-in slide-in-from-top-2">
                         <div className="p-4 bg-gray-50 border-b border-beige-200 flex justify-between items-center">
                             <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Upcoming Reminders</span>
                             <button onClick={() => setShowReminders(false)} className="text-gray-400 hover:text-gray-600"><X size={16}/></button>
@@ -136,17 +136,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ leads, language, t, 
                                     <div className={`mt-1 p-1.5 rounded-lg shrink-0 ${rem.type === 'INST' ? 'bg-purple-100 text-purple-600' : 'bg-blue-100 text-blue-600'}`}>
                                         {rem.type === 'INST' ? <Hammer size={14}/> : <CalendarIcon size={14}/>}
                                     </div>
-                                    <div className="flex-1">
-                                        <div className="text-sm font-bold text-gray-800 group-hover:text-brand-orange transition-colors">{rem.label}</div>
+                                    <div className="flex-1 overflow-hidden">
+                                        <div className="text-sm font-bold text-gray-800 group-hover:text-brand-orange transition-colors truncate">{rem.label}</div>
                                         <div className="text-[10px] font-bold text-gray-500 mt-0.5 flex items-center gap-1.5">
                                             <Clock size={10} />
                                             {rem.date.toLocaleString(language, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                                         </div>
                                     </div>
-                                    <ChevronRight size={14} className="text-gray-300 group-hover:text-brand-orange mt-2" />
+                                    <ChevronRight size={14} className="text-gray-300 group-hover:text-brand-orange mt-2 shrink-0" />
                                 </button>
                             )) : (
-                                <div className="p-10 text-center text-gray-400 italic text-sm">No events scheduled for today or tomorrow.</div>
+                                <div className="p-10 text-center text-gray-400 italic text-sm">No events today or tomorrow.</div>
                             )}
                         </div>
                     </div>
@@ -155,47 +155,49 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ leads, language, t, 
           </div>
        </div>
 
-       {/* Grid */}
-       <div className="grid grid-cols-7 gap-px bg-beige-300 rounded-lg overflow-hidden border border-beige-300">
-          {weekdayNames.map(d => (
-              <div key={d} className="bg-[#f3f0e8] p-3 text-center text-sm font-bold text-gray-600 capitalize">
-                  {d}
-              </div>
-          ))}
-
-          {Array.from({ length: startDay }).map((_, i) => (
-             <div key={`empty-${i}`} className="bg-white min-h-[120px]"></div>
-          ))}
-
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-              const day = i + 1;
-              const events = getEventsForDay(day);
-              const isToday = new Date().toDateString() === new Date(year, month, day).toDateString();
-
-              return (
-                  <div key={day} className={`bg-white min-h-[120px] p-2 hover:bg-gray-50 transition-colors ${isToday ? 'bg-orange-50/30' : ''}`}>
-                      <div className={`text-sm font-bold mb-2 ${isToday ? 'text-brand-orange' : 'text-gray-400'}`}>{day}</div>
-                      <div className="space-y-1">
-                          {events.map((ev, idx) => (
-                              <button 
-                                key={idx} 
-                                onClick={() => onLeadClick(ev.lead)}
-                                className={`w-full text-left text-[10px] px-2 py-1 rounded truncate font-bold shadow-sm transition-all hover:scale-[1.03] active:scale-95
-                                  ${ev.type === 'INST' ? 'bg-purple-100 text-purple-700 border border-purple-200' : 
-                                    ev.type === 'VISIT' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
-                                    'bg-orange-100 text-orange-700 border border-orange-200'}
-                                `}
-                              >
-                                  [{ev.type === 'INST' ? t.installation.substring(0,4).toUpperCase() : t.visit.substring(0,4).toUpperCase()}] {ev.label}
-                              </button>
-                          ))}
-                      </div>
+       {/* Grid with Horizontal Scroll */}
+       <div className="overflow-x-auto custom-scrollbar pb-4 -mx-4 px-4 md:mx-0 md:px-0">
+          <div className="grid grid-cols-7 gap-px bg-beige-300 rounded-lg overflow-hidden border border-beige-300 min-w-[700px]">
+              {weekdayNames.map(d => (
+                  <div key={d} className="bg-[#f3f0e8] p-3 text-center text-sm font-bold text-gray-600 capitalize">
+                      {d}
                   </div>
-              );
-          })}
+              ))}
+
+              {Array.from({ length: startDay }).map((_, i) => (
+                <div key={`empty-${i}`} className="bg-white min-h-[120px]"></div>
+              ))}
+
+              {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const day = i + 1;
+                  const events = getEventsForDay(day);
+                  const isToday = new Date().toDateString() === new Date(year, month, day).toDateString();
+
+                  return (
+                      <div key={day} className={`bg-white min-h-[120px] p-2 hover:bg-gray-50 transition-colors ${isToday ? 'bg-orange-50/30' : ''}`}>
+                          <div className={`text-sm font-bold mb-2 ${isToday ? 'text-brand-orange' : 'text-gray-400'}`}>{day}</div>
+                          <div className="space-y-1">
+                              {events.map((ev, idx) => (
+                                  <button 
+                                    key={idx} 
+                                    onClick={() => onLeadClick(ev.lead)}
+                                    className={`w-full text-left text-[10px] px-2 py-1 rounded truncate font-bold shadow-sm transition-all hover:scale-[1.03] active:scale-95
+                                      ${ev.type === 'INST' ? 'bg-purple-100 text-purple-700 border border-purple-200' : 
+                                        ev.type === 'VISIT' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
+                                        'bg-orange-100 text-orange-700 border border-orange-200'}
+                                    `}
+                                  >
+                                      [{ev.type === 'INST' ? t.installation.substring(0,4).toUpperCase() : t.visit.substring(0,4).toUpperCase()}] {ev.label}
+                                  </button>
+                              ))}
+                          </div>
+                      </div>
+                  );
+              })}
+          </div>
        </div>
        
-       <div className="flex gap-4 mt-6 text-sm text-gray-600">
+       <div className="flex flex-wrap gap-4 mt-6 text-sm text-gray-600">
           <div className="flex items-center gap-2 font-bold"><span className="w-3 h-3 rounded bg-blue-100 border border-blue-200"></span> {t.visit}</div>
           <div className="flex items-center gap-2 font-bold"><span className="w-3 h-3 rounded bg-purple-100 border border-purple-200"></span> {t.installation}</div>
        </div>

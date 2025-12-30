@@ -948,7 +948,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                     </h3>
                     <button onClick={() => setCurrentView('pipeline')} className="text-xs font-bold text-brand-orange hover:underline">View all</button>
                 </div>
-                <div className="overflow-x-auto flex-1 -mx-4 md:mx-0">
+                <div className="overflow-x-auto flex-1 -mx-4 md:mx-0 custom-scrollbar">
                     <table className="w-full text-left min-w-[500px] md:min-w-0">
                         <thead className="bg-gray-50 text-gray-400">
                             <tr>
@@ -1396,11 +1396,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         </div>
         <div className="bg-white rounded-2xl shadow-sm border border-beige-300 overflow-hidden -mx-4 md:mx-0">
             <div className="overflow-x-auto custom-scrollbar">
-                <table className="w-full text-left min-w-[500px]">
+                <table className="w-full text-left min-w-[700px]">
                     <thead className="bg-gray-50 border-b border-gray-100">
                         <tr>
                             <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.item_name}</th>
                             <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.quantity}</th>
+                            <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.supplier}</th>
                             <th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.actions}</th>
                         </tr>
                     </thead>
@@ -1409,6 +1410,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                             <tr key={item.id} className="hover:bg-gray-50/50 transition-colors">
                                 <td className="px-6 py-4 font-bold text-gray-800">{item.name}</td>
                                 <td className="px-6 py-4 text-gray-700 font-bold">{item.quantity} {item.unit}</td>
+                                <td className="px-6 py-4 text-gray-600 text-sm font-medium">{item.supplier || '-'}</td>
                                 <td className="px-6 py-4 text-right flex justify-end gap-2">
                                     <button onClick={() => openStockModal(item)} className="p-2 text-gray-400 hover:text-brand-orange hover:bg-orange-50 rounded-lg transition-all"><Edit2 size={16}/></button>
                                     <button onClick={() => handleDeleteStock(item.id)} className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold border border-red-100 transition-all shadow-sm">{t.delete}</button>
@@ -1467,7 +1469,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
 
           <div className="bg-white rounded-2xl shadow-sm border border-beige-300 overflow-hidden -mx-4 md:mx-0">
               <div className="overflow-x-auto custom-scrollbar">
-                <table className="w-full text-left min-w-[600px]"><thead className="bg-gray-50 border-b border-gray-100"><tr><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.invoice_num}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.client}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.amount}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.status}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.actions}</th></tr></thead><tbody className="divide-y">{(invoices || []).map(inv => (<tr key={inv.id} className="hover:bg-gray-50/50 transition-colors"><td className="px-6 py-4 font-mono text-gray-700 font-bold">{inv.invoice_number}</td><td className="px-6 py-4 font-bold text-gray-800">{inv.client_name}</td><td className="px-6 py-4 text-gray-900 font-bold">${inv.amount?.toLocaleString()}</td><td className="px-6 py-4 text-right"><span className={`px-2 py-1 rounded text-xs font-bold border ${inv.status === 'Paid' ? 'bg-green-100 text-green-800 border-green-200' : inv.status === 'Overdue' ? 'bg-red-100 text-red-800 border-red-200' : 'bg-yellow-100 text-yellow-800 border-yellow-200'}`}>{inv.status}</span></td><td className="px-6 py-4 text-right flex justify-end gap-2"><button onClick={() => openInvoiceModal(inv)} className="p-2 text-gray-400 hover:text-brand-orange hover:bg-orange-50 rounded-lg transition-all"><Edit2 size={16}/></button><button onClick={() => handleDeleteInvoice(inv.id)} className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold border border-red-100 transition-all shadow-sm">{t.delete}</button></td></tr>))}</tbody></table>
+                <table className="w-full text-left min-w-[800px]"><thead className="bg-gray-50 border-b border-gray-100"><tr><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.invoice_num}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.client}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.amount}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.due_date}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.status}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.actions}</th></tr></thead><tbody className="divide-y">{(invoices || []).map(inv => (<tr key={inv.id} className="hover:bg-gray-50/50 transition-colors"><td className="px-6 py-4 font-mono text-gray-700 font-bold">{inv.invoice_number}</td><td className="px-6 py-4 font-bold text-gray-800">{inv.client_name}</td><td className="px-6 py-4 text-gray-900 font-bold">${inv.amount?.toLocaleString()}</td><td className="px-6 py-4 text-gray-500 font-medium text-sm">{inv.due_date ? new Date(inv.due_date).toLocaleDateString() : '-'}</td><td className="px-6 py-4 text-right"><span className={`px-2 py-1 rounded text-xs font-bold border ${inv.status === 'Paid' ? 'bg-green-100 text-green-800 border-green-200' : inv.status === 'Overdue' ? 'bg-red-100 text-red-800 border-red-200' : 'bg-yellow-100 text-yellow-800 border-yellow-200'}`}>{inv.status}</span></td><td className="px-6 py-4 text-right flex justify-end gap-2"><button onClick={() => openInvoiceModal(inv)} className="p-2 text-gray-400 hover:text-brand-orange hover:bg-orange-50 rounded-lg transition-all"><Edit2 size={16}/></button><button onClick={() => handleDeleteInvoice(inv.id)} className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold border border-red-100 transition-all shadow-sm">{t.delete}</button></td></tr>))}</tbody></table>
               </div>
           </div>
           {isInvoiceModalOpen && (
@@ -1478,17 +1480,17 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   };
 
   const renderSheetConnector = () => (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 md:space-y-8 animate-in fade-in">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-            <div>
+    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 md:space-y-8 animate-in fade-in overflow-x-auto">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 min-w-[300px]">
+            <div className="w-full">
                 <h2 className="text-2xl md:text-3xl font-bold text-gray-800 tracking-tight">{t.lead_sync_title}</h2>
                 <p className="text-gray-500 mt-1 text-sm">{t.lead_sync_desc}</p>
             </div>
             {isSheetConnected && (
-                <div className="flex items-center gap-4 bg-white border border-beige-300 px-4 py-2 rounded-xl shadow-sm w-full md:w-auto">
+                <div className="flex items-center gap-4 bg-white border border-beige-300 px-4 py-2 rounded-xl shadow-sm w-full md:w-auto shrink-0">
                     <div className="flex items-center gap-2 flex-1 md:flex-none">
                         <div className={`w-2 h-2 rounded-full ${autoSyncEnabled ? 'bg-green-500' : 'bg-gray-300'}`}></div>
-                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{t.auto_sync}</span>
+                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest whitespace-nowrap">{t.auto_sync}</span>
                     </div>
                     <button 
                         onClick={handleToggleAutoSync} 
@@ -1500,7 +1502,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             )}
         </div>
 
-        <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-6 md:p-8 shadow-sm">
+        <div className="bg-[#fcfbf9] rounded-2xl border border-beige-300 p-6 md:p-8 shadow-sm min-w-[300px]">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 border-b border-beige-200 pb-6 gap-4">
                 <div className="flex items-center gap-3">
                     <div className="bg-brand-orange/10 p-2.5 rounded-xl text-brand-orange shadow-inner">
@@ -1562,13 +1564,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         </div>
 
         {isSheetConnected && (
-            <div className="bg-white rounded-2xl border border-beige-300 shadow-sm overflow-hidden animate-in slide-in-from-bottom-4 -mx-4 md:mx-0">
+            <div className="bg-white rounded-2xl border border-beige-300 shadow-sm overflow-hidden animate-in slide-in-from-bottom-4 min-w-[300px]">
                 <div className="p-4 md:p-6 border-b border-beige-100 bg-gray-50/50 flex justify-between items-center">
                     <h3 className="font-bold text-gray-800 flex items-center gap-2"><List size={18} className="text-gray-400"/> {t.sheet_preview}</h3>
                     <span className="text-[10px] font-bold bg-white px-2 py-1 rounded-full text-gray-500 border border-beige-200">{externalLeads.length} rows</span>
                 </div>
                 <div className="overflow-x-auto custom-scrollbar">
-                    <table className="w-full text-left text-sm min-w-[700px]">
+                    <table className="w-full text-left text-sm min-w-[900px]">
                         <thead className="bg-white text-gray-400 border-b border-beige-100">
                             <tr>
                                 <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">{t.full_name}</th>
@@ -1687,7 +1689,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   };
 
   return (
-    <div className="min-h-screen bg-beige-200 font-sans text-gray-800 flex overflow-x-hidden">
+    <div className="min-h-screen bg-beige-200 font-sans text-gray-800 flex overflow-x-auto">
       {renderSidebar()}
       
       {/* Mobile Top Header */}
@@ -1707,7 +1709,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
           <div className="w-10"></div> {/* Spacer for symmetry */}
       </div>
 
-      <main className={`flex-1 transition-all duration-300 lg:ml-64 bg-beige-200 min-h-screen pt-16 lg:pt-0 flex flex-col overflow-x-hidden`}>
+      <main className={`flex-1 transition-all duration-300 lg:ml-64 bg-beige-200 min-h-screen pt-16 lg:pt-0 flex flex-col overflow-x-auto`}>
          {selectedLead ? (
              <div className="flex-1 overflow-y-auto custom-scrollbar">
                 {currentView === 'projects' || selectedLead.status?.startsWith('S') ? (
@@ -1717,7 +1719,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                 )}
              </div>
          ) : (
-             <div className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden custom-scrollbar">
+             <div className="flex-1 flex flex-col overflow-y-auto custom-scrollbar">
                  {currentView === 'home' && renderHome()}
                  {currentView === 'pipeline' && renderPipeline()}
                  {currentView === 'projects' && renderProjects()}
@@ -1737,38 +1739,25 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       
       <style>{`
         .custom-scrollbar::-webkit-scrollbar {
-          width: 8px;
-          height: 10px; /* Slightly taller for easier horizontal grabbing */
+          width: 10px;
+          height: 12px; /* Slightly taller for easier horizontal grabbing */
         }
         .custom-scrollbar::-webkit-scrollbar-track {
           background: #f4f1ea;
           border-radius: 10px;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #dcd6ca;
+          background: #cbbfa9;
           border-radius: 10px;
           border: 2px solid #f4f1ea; /* Create gap effect */
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #cbbfa9;
+          background: #D95D39;
         }
         
-        /* Specific Fix for PC Horizontal Scrolling */
-        .overflow-x-auto.custom-scrollbar {
-            padding-bottom: 8px; /* Room for the scrollbar so it doesn't overlap content */
-            overflow-x: auto !important;
-            display: flex;
-            scrollbar-width: auto; /* Ensure it's not hidden on any browser */
-        }
-
         /* Ensure touch devices can scroll horizontally without friction */
         .overflow-x-auto {
             -webkit-overflow-scrolling: touch;
-        }
-
-        /* Prevent parent main from swallowing the scroll */
-        main {
-            overflow-x: hidden !important;
         }
       `}</style>
     </div>
