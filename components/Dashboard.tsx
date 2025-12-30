@@ -1008,10 +1008,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const renderPipeline = () => {
     const { stages: activeConfig } = activePipelineConfig;
     const leadsInCurrentPipeline = leads.filter(l => activeConfig.some(s => s.id === l.status));
-    const uniqueSources = Array.from(new Set(['Manual', ...leadsInCurrentPipeline.map(l => l.source).filter(Boolean)]));
 
     return (
-      <div className="p-4 md:p-8 h-screen flex flex-col overflow-hidden animate-in fade-in">
+      <div className="p-4 md:p-8 h-screen flex flex-col animate-in fade-in overflow-hidden">
+          {/* Header Controls */}
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4 shrink-0">
               <div className="flex items-center gap-4 w-full lg:w-auto">
                   <div className="relative flex-1 lg:flex-initial">
@@ -1047,7 +1047,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               </div>
           </div>
 
-          <div className="flex flex-col gap-4 mb-6 shrink-0">
+          {/* Filter Bar */}
+          <div className="flex flex-col gap-4 mb-6 shrink-0 max-w-full">
               <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                   <input 
@@ -1059,16 +1060,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                   />
               </div>
               
-              <div className="flex overflow-x-auto pb-2 -mx-2 px-2 no-scrollbar items-center gap-3">
+              <div className="flex overflow-x-auto pb-4 -mx-4 px-4 items-center gap-3 w-screen lg:w-auto scroll-smooth custom-scrollbar">
                   <button 
                     onClick={togglePipelineView} 
-                    className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-beige-300 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-sm hover:border-brand-orange hover:bg-orange-50/50 group active:scale-95 whitespace-nowrap"
+                    className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-beige-300 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-sm hover:border-brand-orange hover:bg-orange-50/50 group active:scale-95 whitespace-nowrap shrink-0"
                   >
                       {pipelineView === 'pipeline' ? <List size={16} /> : <LayoutGrid size={16} />}
                       <span>{pipelineView === 'pipeline' ? t.list_view : t.kanban_view}</span>
                   </button>
 
-                  <div className="relative min-w-[140px]">
+                  <div className="relative min-w-[150px] shrink-0">
                       <select 
                         value={pipelineStatusFilter}
                         onChange={(e) => setPipelineStatusFilter(e.target.value)}
@@ -1080,7 +1081,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                       <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
                   </div>
 
-                  <div className="relative min-w-[120px]">
+                  <div className="relative min-w-[130px] shrink-0">
                       <select 
                         value={pipelinePriorityFilter}
                         onChange={(e) => setPipelinePriorityFilter(e.target.value)}
@@ -1094,7 +1095,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                       <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
                   </div>
 
-                  <div className="relative min-w-[130px]">
+                  <div className="relative min-w-[140px] shrink-0">
                       <select 
                         value={pipelineSortOrder}
                         onChange={(e) => setPipelineSortOrder(e.target.value as any)}
@@ -1109,25 +1110,32 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               </div>
           </div>
 
-          <div className="flex-1 overflow-hidden">
+          {/* Kanban / Table Container */}
+          <div className="flex-1 min-h-0">
               {pipelineView === 'pipeline' ? (
-                  <div className="flex gap-4 md:gap-6 h-full overflow-x-auto pb-4 scrollbar-hide">
+                  <div className="flex gap-4 md:gap-6 h-full overflow-x-auto pb-10 scroll-smooth custom-scrollbar w-full">
                       {(activeConfig || []).map(stage => {
                           const stageLeads = (filteredLeads || []).filter(l => l.status === stage.id);
                           return (
-                              <div key={stage.id} className="w-[280px] md:w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm shrink-0">
+                              <div key={stage.id} className="w-[85vw] sm:w-[320px] md:w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm shrink-0 h-full">
                                   <div className={`p-3 md:p-4 ${stage.color} flex justify-between items-center shrink-0 shadow-sm`}>
                                       <h3 className="font-bold text-white text-[10px] md:text-sm uppercase tracking-widest truncate mr-2">{stage.label}</h3>
                                       <span className="text-[10px] md:text-xs font-bold text-white opacity-80 shrink-0">{stageLeads.length}</span>
                                   </div>
-                                  <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4">{stageLeads.map(lead => <LeadCard key={lead.id} lead={lead} onClick={setSelectedLead} onUpdate={handleUpdateLead} />)}</div>
+                                  <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4 custom-scrollbar">
+                                      {stageLeads.map(lead => <LeadCard key={lead.id} lead={lead} onClick={setSelectedLead} onUpdate={handleUpdateLead} />)}
+                                      {stageLeads.length === 0 && (
+                                          <div className="h-32 flex items-center justify-center text-gray-400 text-xs italic border-2 border-dashed border-beige-300 rounded-xl">No leads</div>
+                                      )}
+                                  </div>
                               </div>
                           );
                       })}
+                      <div className="w-8 shrink-0"></div> {/* Spacer for scroll end */}
                   </div>
               ) : (
-                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm animate-in fade-in duration-300 -mx-4 md:mx-0">
-                      <table className="w-full text-left border-collapse min-w-[600px]">
+                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm animate-in fade-in duration-300 -mx-4 md:mx-0 custom-scrollbar">
+                      <table className="w-full text-left border-collapse min-w-[700px]">
                           <thead className="bg-gray-50/80 backdrop-blur sticky top-0 z-10 border-b border-gray-100">
                             <tr>
                               <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.full_name}</th>
@@ -1173,7 +1181,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
     const projectLeads = leads.filter(l => workflowStages.some(s => s.id === l.status));
 
     return (
-      <div className="p-4 md:p-8 h-screen flex flex-col overflow-hidden animate-in fade-in">
+      <div className="p-4 md:p-8 h-screen flex flex-col animate-in fade-in overflow-hidden">
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4 shrink-0">
               <div className="flex items-center gap-4 w-full lg:w-auto">
                   <div className="relative flex-1 lg:flex-initial">
@@ -1209,7 +1217,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               </div>
           </div>
 
-          <div className="flex flex-col gap-4 mb-6 shrink-0">
+          <div className="flex flex-col gap-4 mb-6 shrink-0 max-w-full">
               <div className="relative">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                   <input 
@@ -1221,13 +1229,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                   />
               </div>
               
-              <div className="flex overflow-x-auto pb-2 -mx-2 px-2 no-scrollbar items-center gap-3">
-                  <button onClick={togglePipelineView} className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-beige-300 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-sm hover:border-brand-orange hover:bg-orange-50/50 group active:scale-95 whitespace-nowrap">
+              <div className="flex overflow-x-auto pb-4 -mx-4 px-4 items-center gap-3 w-screen lg:w-auto scroll-smooth custom-scrollbar">
+                  <button onClick={togglePipelineView} className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-beige-300 rounded-xl text-xs font-bold text-gray-700 transition-all shadow-sm hover:border-brand-orange hover:bg-orange-50/50 group active:scale-95 whitespace-nowrap shrink-0">
                       {pipelineView === 'pipeline' ? <List size={16} /> : <LayoutGrid size={16} />}
                       <span>{pipelineView === 'pipeline' ? t.list_view : t.kanban_view}</span>
                   </button>
 
-                  <div className="relative min-w-[140px]">
+                  <div className="relative min-w-[150px] shrink-0">
                       <select 
                         value={pipelineStatusFilter}
                         onChange={(e) => setPipelineStatusFilter(e.target.value)}
@@ -1239,7 +1247,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                       <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
                   </div>
 
-                  <div className="relative min-w-[120px]">
+                  <div className="relative min-w-[140px] shrink-0">
                       <select 
                         value={pipelineSortOrder}
                         onChange={(e) => setPipelineSortOrder(e.target.value as any)}
@@ -1254,27 +1262,31 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
               </div>
           </div>
 
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 min-h-0">
               {pipelineView === 'pipeline' ? (
-                  <div className="flex gap-4 md:gap-6 h-full overflow-x-auto pb-4 scrollbar-hide">
+                  <div className="flex gap-4 md:gap-6 h-full overflow-x-auto pb-10 scroll-smooth custom-scrollbar w-full">
                       {(workflowStages || []).map(stage => {
                           const stageLeads = filteredLeads.filter(l => l.status === stage.id);
                           return (
-                              <div key={stage.id} className="w-[280px] md:w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm shrink-0">
+                              <div key={stage.id} className="w-[85vw] sm:w-[320px] md:w-80 flex flex-col bg-white/40 rounded-2xl border border-beige-300 overflow-hidden shadow-sm shrink-0 h-full">
                                   <div className={`p-3 md:p-4 ${stage.color} flex justify-between items-center shrink-0 shadow-sm`}>
                                       <h3 className="font-bold text-white text-[10px] md:text-sm uppercase tracking-widest truncate mr-2">{stage.label}</h3>
                                       <span className="text-[10px] md:text-xs font-bold text-white opacity-80 shrink-0">{stageLeads.length}</span>
                                   </div>
-                                  <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4">
+                                  <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4 custom-scrollbar">
                                       {stageLeads.map(lead => <LeadCard key={lead.id} lead={lead} onClick={setSelectedLead} onUpdate={handleUpdateLead} />)}
+                                      {stageLeads.length === 0 && (
+                                          <div className="h-32 flex items-center justify-center text-gray-400 text-xs italic border-2 border-dashed border-beige-300 rounded-xl">No projects</div>
+                                      )}
                                   </div>
                               </div>
                           );
                       })}
+                      <div className="w-8 shrink-0"></div>
                   </div>
               ) : (
-                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm animate-in fade-in duration-300 -mx-4 md:mx-0">
-                      <table className="w-full text-left border-collapse min-w-[600px]">
+                  <div className="bg-white rounded-2xl border border-beige-300 overflow-auto h-full shadow-sm animate-in fade-in duration-300 -mx-4 md:mx-0 custom-scrollbar">
+                      <table className="w-full text-left border-collapse min-w-[700px]">
                           <thead className="bg-gray-50/80 backdrop-blur sticky top-0 z-10 border-b border-gray-100">
                             <tr>
                               <th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.full_name}</th>
@@ -1329,13 +1341,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
         {/* Overlay for mobile */}
         {isSidebarOpen && (
           <div 
-            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+            className="fixed inset-0 bg-black/50 z-[60] lg:hidden"
             onClick={() => setIsSidebarOpen(false)}
           ></div>
         )}
         
         <aside className={`
-          fixed inset-y-0 left-0 w-64 bg-[#fcfbf9] border-r border-beige-300 z-50 flex flex-col shadow-sm transition-transform duration-300 ease-in-out
+          fixed inset-y-0 left-0 w-64 bg-[#fcfbf9] border-r border-beige-300 z-[70] flex flex-col shadow-sm transition-transform duration-300 ease-in-out
           ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         `}>
           <div className="p-6 border-b border-beige-300 flex justify-between items-center">
@@ -1355,7 +1367,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                 <X size={20} />
               </button>
           </div>
-          <nav className="flex-1 overflow-y-auto py-6 px-4 space-y-1">
+          <nav className="flex-1 overflow-y-auto py-6 px-4 space-y-1 custom-scrollbar">
             {navItems.map(item => (
               <button 
                 key={item.id} 
@@ -1383,7 +1395,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
             <button onClick={() => openStockModal()} className="w-full sm:w-auto bg-brand-orange text-white px-6 py-3 rounded-xl font-bold shadow-sm hover:shadow-md transition-shadow">+ {t.add_material}</button>
         </div>
         <div className="bg-white rounded-2xl shadow-sm border border-beige-300 overflow-hidden -mx-4 md:mx-0">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto custom-scrollbar">
                 <table className="w-full text-left min-w-[500px]">
                     <thead className="bg-gray-50 border-b border-gray-100">
                         <tr>
@@ -1454,7 +1466,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
           </div>
 
           <div className="bg-white rounded-2xl shadow-sm border border-beige-300 overflow-hidden -mx-4 md:mx-0">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto custom-scrollbar">
                 <table className="w-full text-left min-w-[600px]"><thead className="bg-gray-50 border-b border-gray-100"><tr><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.invoice_num}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.client}</th><th className="px-6 py-4 text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.amount}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.status}</th><th className="px-6 py-4 text-right text-[10px] font-bold text-gray-900 uppercase tracking-widest">{t.actions}</th></tr></thead><tbody className="divide-y">{(invoices || []).map(inv => (<tr key={inv.id} className="hover:bg-gray-50/50 transition-colors"><td className="px-6 py-4 font-mono text-gray-700 font-bold">{inv.invoice_number}</td><td className="px-6 py-4 font-bold text-gray-800">{inv.client_name}</td><td className="px-6 py-4 text-gray-900 font-bold">${inv.amount?.toLocaleString()}</td><td className="px-6 py-4 text-right"><span className={`px-2 py-1 rounded text-xs font-bold border ${inv.status === 'Paid' ? 'bg-green-100 text-green-800 border-green-200' : inv.status === 'Overdue' ? 'bg-red-100 text-red-800 border-red-200' : 'bg-yellow-100 text-yellow-800 border-yellow-200'}`}>{inv.status}</span></td><td className="px-6 py-4 text-right flex justify-end gap-2"><button onClick={() => openInvoiceModal(inv)} className="p-2 text-gray-400 hover:text-brand-orange hover:bg-orange-50 rounded-lg transition-all"><Edit2 size={16}/></button><button onClick={() => handleDeleteInvoice(inv.id)} className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-lg text-xs font-bold border border-red-100 transition-all shadow-sm">{t.delete}</button></td></tr>))}</tbody></table>
               </div>
           </div>
@@ -1555,7 +1567,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                     <h3 className="font-bold text-gray-800 flex items-center gap-2"><List size={18} className="text-gray-400"/> {t.sheet_preview}</h3>
                     <span className="text-[10px] font-bold bg-white px-2 py-1 rounded-full text-gray-500 border border-beige-200">{externalLeads.length} rows</span>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto custom-scrollbar">
                     <table className="w-full text-left text-sm min-w-[700px]">
                         <thead className="bg-white text-gray-400 border-b border-beige-100">
                             <tr>
@@ -1695,9 +1707,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
           <div className="w-10"></div> {/* Spacer for symmetry */}
       </div>
 
-      <main className={`flex-1 transition-all duration-300 lg:ml-64 bg-beige-200 min-h-screen pt-16 lg:pt-0`}>
+      <main className={`flex-1 transition-all duration-300 lg:ml-64 bg-beige-200 min-h-screen pt-16 lg:pt-0 flex flex-col overflow-x-hidden`}>
          {selectedLead ? (
-             <div className="h-full overflow-y-auto">
+             <div className="flex-1 overflow-y-auto custom-scrollbar">
                 {currentView === 'projects' || selectedLead.status?.startsWith('S') ? (
                   <LeadDetail lead={selectedLead} onBack={() => setSelectedLead(null)} onUpdate={handleUpdateLead} onDelete={(id) => { setSelectedLead(null); fetchLeads(user, userProfile); }} teamOptions={teams.map(t => t.name)} t={t}/>
                 ) : (
@@ -1705,7 +1717,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
                 )}
              </div>
          ) : (
-             <div className="h-full overflow-y-auto">
+             <div className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden custom-scrollbar">
                  {currentView === 'home' && renderHome()}
                  {currentView === 'pipeline' && renderPipeline()}
                  {currentView === 'projects' && renderProjects()}
@@ -1722,6 +1734,43 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
       <AddLeadModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAdd={handleAddLead} defaultStatus={modalDefaultStatus} t={t}/>
       <Toast isVisible={toast.isVisible} message={toast.message} type={toast.type} onClose={() => setToast({ ...toast, isVisible: false })} />
       <ConfirmModal isOpen={confirmModal.isOpen} title={confirmModal.title} message={confirmModal.message} confirmText={confirmModal.confirmText} variant={confirmModal.variant} onClose={() => setConfirmModal({ ...confirmModal, isOpen: false })} onConfirm={confirmModal.onConfirm} />
+      
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 8px;
+          height: 10px; /* Slightly taller for easier horizontal grabbing */
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: #f4f1ea;
+          border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: #dcd6ca;
+          border-radius: 10px;
+          border: 2px solid #f4f1ea; /* Create gap effect */
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: #cbbfa9;
+        }
+        
+        /* Specific Fix for PC Horizontal Scrolling */
+        .overflow-x-auto.custom-scrollbar {
+            padding-bottom: 8px; /* Room for the scrollbar so it doesn't overlap content */
+            overflow-x: auto !important;
+            display: flex;
+            scrollbar-width: auto; /* Ensure it's not hidden on any browser */
+        }
+
+        /* Ensure touch devices can scroll horizontally without friction */
+        .overflow-x-auto {
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* Prevent parent main from swallowing the scroll */
+        main {
+            overflow-x: hidden !important;
+        }
+      `}</style>
     </div>
   );
 };
