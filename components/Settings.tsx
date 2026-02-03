@@ -59,7 +59,7 @@ export const Settings: React.FC<SettingsProps> = ({ onBack, userProfile }) => {
 
   // Form State
   const [globalSettingsId, setGlobalSettingsId] = useState<string | null>(null);
-  const [crmTitle, setCrmTitle] = useState('CRM DecoPro');
+  const [crmTitle, setCrmTitle] = useState('Victovis CRM');
   const [crmSubtitle, setCrmSubtitle] = useState('Cabinetry & Renovation');
   const [selectedLang, setSelectedLang] = useState<Language>(currentLang);
   

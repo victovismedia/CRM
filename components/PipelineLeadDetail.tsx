@@ -27,7 +27,7 @@ export const PipelineLeadDetail: React.FC<PipelineDetailProps> = ({ lead, onBack
   const [isEstimatorOpen, setIsEstimatorOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
-  const crmTitle = localStorage.getItem('crm_title') || 'CRM DecoPro';
+  const crmTitle = localStorage.getItem('crm_title') || 'Victovis CRM';
   const crmSubtitle = localStorage.getItem('crm_subtitle') || 'Cabinetry & Renovation';
 
   const [toast, setToast] = useState<{ message: string; type: ToastType; isVisible: boolean }>({

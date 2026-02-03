@@ -1,6 +1,6 @@
 
 -- ==========================================
--- COMPLETE CRM DECOPRO DATABASE SETUP
+-- COMPLETE Victovis CRM DATABASE SETUP
 -- ==========================================
 -- Run this entire script in the Supabase SQL Editor.
 
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 CREATE TABLE IF NOT EXISTS global_settings (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   created_at timestamptz DEFAULT now(),
-  crm_title text DEFAULT 'CRM DecoPro',
+  crm_title text DEFAULT 'Victovis CRM',
   crm_subtitle text DEFAULT 'Cabinetry & Renovation',
   language text DEFAULT 'fr',
   updated_at timestamptz DEFAULT now()
@@ -210,7 +210,7 @@ CREATE POLICY "Write Global Settings" ON global_settings FOR ALL TO authenticate
 
 -- Initialize Global Settings
 INSERT INTO global_settings (crm_title, crm_subtitle, language)
-SELECT 'CRM DecoPro', 'Cabinetry & Renovation', 'fr'
+SELECT 'Victovis CRM', 'Cabinetry & Renovation', 'fr'
 WHERE NOT EXISTS (SELECT 1 FROM global_settings);
 
 -- Profiles Sync Trigger

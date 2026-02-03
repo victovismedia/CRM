@@ -21,7 +21,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
           .single();
           
         if (data) {
-          const title = data.crm_title || 'CRM DecoPro';
+          const title = data.crm_title || 'Victovis CRM';
           const subtitle = data.crm_subtitle || 'Cabinetry & Renovation';
           
           setCrmTitle(title);
@@ -31,11 +31,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick }) => {
           document.title = title;
         } else {
           // Fallback if no settings found
-          setCrmTitle('CRM DecoPro');
+          setCrmTitle('Victovis CRM');
           setCrmSubtitle('Cabinetry & Renovation');
         }
       } catch (e) {
-        setCrmTitle('CRM DecoPro');
+        setCrmTitle('Victovis CRM');
         setCrmSubtitle('Cabinetry & Renovation');
       }
     };

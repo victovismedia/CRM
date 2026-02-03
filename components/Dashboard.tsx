@@ -112,7 +112,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLogout }) => {
   const [dashboardDate, setDashboardDate] = useState(new Date());
   const [viewDate, setViewDate] = useState(new Date()); 
   
-  const [crmTitle, setCrmTitle] = useState(() => localStorage.getItem('crm_title') || 'CRM DecoPro');
+  const [crmTitle, setCrmTitle] = useState(() => localStorage.getItem('crm_title') || 'Victovis CRM');
   const [crmSubtitle, setCrmSubtitle] = useState(() => localStorage.getItem('crm_subtitle') || 'CABINETRY & RENOVATION');
   
   const [salesPipeline, setSalesPipeline] = useState<PipelineStageConfig[]>(DEFAULT_SALES_STAGES);
